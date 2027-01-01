@@ -452,7 +452,9 @@
     var box = document.getElementById("run-error");
     if (!box) return;
     box.className = "error";
-    box.textContent = message;
+    box.innerHTML = "<p>" + esc(message) + "</p>" +
+      '<p class="dim" style="font-size:12.5px;margin-top:6px">The model stalled on that pass. Nothing was lost - your material is still here.</p>' +
+      '<button class="btn btn-sm" data-action="analyze" style="margin-top:10px">Try again</button>';
   }
 
   function runAnalysis() {
