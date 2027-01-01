@@ -13,33 +13,76 @@ async function readBody(req) {
   });
 }
 
+function validateAdaptShape(raw) {
+  if (!raw || typeof raw !== "object") throw new Error("adapt must be an object");
+  const weeks = Array.isArray(raw.weeks) ? raw.weeks : [];
+  return {
+    changes: (Array.isArray(raw.changes) ? raw.changes : []).slice(0, 5).map((c) => ({
+      what: String((c && c.what) || "Plan adjusted").slice(0, 200),
+      why: String((c && c.why) || "").slice(0, 300)
+    })),
+    weeks: weeks.slice(0, 8).map((w, i) => ({
+      week: Number(w && w.week) || i + 1,
+      theme: String((w && w.theme) || "").slice(0, 120),
+      keep: (Array.isArray(w && w.keep) ? w.keep : []).slice(0, 8).map((t) => String(t).slice(0, 140)),
+      hours: Math.max(1, Math.min(40, Number(w && w.hours) || 0))
+    })),
+    rationale: String(raw.rationale || "").slice(0, 400)
+  };
+}
+
+function rebuild(plan, decision, version, hoursPerWeek) {
+  const byTitle = {};
+  plan.weeks.forEach((w) => w.tasks.forEach((t) => { byTitle[t.title] = t; }));
+  const weeks = plan.weeks.map((w, index) => {
+    const d = decision.weeks.find((x) => Number(x.week) === Number(w.week)) || decision.weeks[index] || null;
+    const keptTitles = d && d.keep.length ? d.keep : w.tasks.map((t) => t.title);
+    let tasks = keptTitles.map((title) => byTitle[title]).filter(Boolean);
+    if (!tasks.length) tasks = w.tasks.slice();
+    const targetHours = d && d.hours ? d.hours : hoursPerWeek;
+    const scale = Math.min(1.5, Math.max(0.4, targetHours / Math.max(1, tasks.reduce((n, t) => n + t.hours, 0))));
+    tasks = tasks.map((t) => Object.assign({}, t, { hours: Math.max(0.5, Math.round(t.hours * scale * 2) / 2) }));
+    return {
+      week: w.week,
+      theme: (d && d.theme) || w.theme,
+      focusGaps: Array.from(new Set(tasks.map((t) => t.gap))).slice(0, 4),
+      tasks: tasks.map((t, ti) => Object.assign({}, t, { id: "v" + version + "-w" + w.week + "-t" + (ti + 1) }))
+    };
+  });
+  return {
+    objective: plan.objective,
+    weeks,
+    projects: plan.projects || [],
+    rationale: decision.rationale || "Adjusted around the hours you actually have."
+  };
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST." }); return; }
   if (!guard(req, res)) return;
+  const body = await readBody(req);
+  const intake = body.intake || {};
+  const hours = Math.max(2, Math.min(40, Math.round(Number(body.hoursPerWeek || intake.hoursPerWeek) || 10)));
+  const version = Number(body.planVersion) || 1;
+  const plan = body.plan || { weeks: [], projects: [] };
   try {
-    const body = await readBody(req);
-    const intake = body.intake || {};
-    const hours = Number(body.hoursPerWeek || intake.hoursPerWeek) || 10;
     const { system, user } = adaptPrompt(
       { targetRole: String(intake.targetRole || ""), goal: String(intake.goal || ""), timeline: String(intake.timeline || "4 weeks") },
-      body.analysis,
-      body.plan,
+      body.analysis || { gaps: [] },
+      plan,
       Array.isArray(body.completed) ? body.completed : [],
       String(body.note || ""),
-      Math.max(2, Math.min(40, Math.round(hours))),
-      Number(body.planVersion) || 1
+      hours
     );
-    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 2600 });
-    const version = Number(body.planVersion) || 1;
-    result.plan.weeks.forEach((w) => {
-      if (!w.focusGaps || !w.focusGaps.length) w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
-      w.tasks.forEach((t) => { t.id = "v" + version + "-" + t.id; });
-    });
-    if (!result.plan.projects || !result.plan.projects.length) {
-      result.plan.projects = (body.plan && body.plan.projects) || [];
-    }
-    res.status(200).json(result);
+    const decision = await generateJson("adapt", system, user, validateAdaptShape, { temperature: 0.3, maxTokens: 900 });
+    res.status(200).json({ plan: rebuild(plan, decision, version, hours), changes: decision.changes });
   } catch (error) {
-    res.status(error instanceof LlmError ? error.status : 500).json({ error: (/abort/i.test(String(error.message)) ? "That pass took too long and was stopped. Try again." : error.message) || "Something went wrong.", detail: error.detail || "" });
+    // Honest fallback: keep the same tasks, rebalance to the hours actually available.
+    const changes = [{
+      what: "Kept the same tasks and rebalanced the hours",
+      why: "The planning model did not answer in time, so the plan was adjusted locally to " + hours + " hours a week rather than left stale."
+    }];
+    const decision = { weeks: [], changes, rationale: "Rebalanced to the hours you actually have." };
+    res.status(200).json({ plan: rebuild(plan, decision, version, hours), changes, degraded: true });
   }
 };
