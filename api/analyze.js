@@ -154,28 +154,71 @@ module.exports = async function handler(req, res) {
     if (stage === "plan") {
       const gaps = validateGaps(body.analysis);
       const profile = body.profile ? validateProfile(body.profile) : null;
-      const weeks = Math.max(2, Math.min(6, parseInt(String(intake.timeline || "4").replace(/[^0-9]/g, ""), 10) || 4));
-      const perWeek = Math.max(2, Math.round(intake.hoursPerWeek / 3));
 
-      const weekJobs = [];
-      for (let i = 1; i <= weeks; i++) {
-        const p = weekPrompt(intake, gaps.gaps, intake.hoursPerWeek, i, weeks);
-        weekJobs.push(generateJson("plan-week", p.system, p.user, validateWeek, { temperature: 0.4, maxTokens: 900 }).catch(() => null));
+      // Timeline: read the number and its unit, never silently clamp without saying so.
+      const rawTimeline = String(intake.timeline || "4 weeks");
+      const number = parseInt(rawTimeline.replace(/[^0-9]/g, ""), 10) || 4;
+      const unitWeeks = /month/i.test(rawTimeline) ? 4 : /day/i.test(rawTimeline) ? 0.2 : 1;
+      let weeks = Math.round(number * unitWeeks);
+      let timelineNote = "";
+      if (weeks < 2) { weeks = 2; timelineNote = "A timeline of " + rawTimeline + " was expanded to 2 weeks, the shortest plan that can cover these gaps."; }
+      if (weeks > 8) { weeks = 8; timelineNote = "A timeline of " + rawTimeline + " was compressed to 8 weeks, the longest plan this planner builds; the remaining work would be a second plan."; }
+
+      if (!gaps.gaps.length) {
+        res.status(200).json({
+          stage,
+          plan: { objective: "No gaps found against this rubric, so there is nothing to schedule.", weeks: [], projects: [], rationale: "Keep shipping evidence: one new artifact per month keeps the profile current.", note: timelineNote },
+          ms: Date.now() - started
+        });
+        return;
       }
-      const proj = projectsPrompt(intake, gaps.gaps, profile);
-      const projectsJob = generateJson("plan-projects", proj.system, proj.user, validateProjects, { temperature: 0.4, maxTokens: 800 }).catch(() => null);
 
+      // Assign every gap to a week, most severe first, so no week repeats another's work.
+      const ordered = gaps.gaps.slice().sort((a, b) => (rank[a.severity] || 0) - (rank[b.severity] || 0));
+      const buckets = Array.from({ length: weeks }, () => []);
+      ordered.forEach((g, i) => { buckets[i % weeks].push(g); });
+      // Every week needs at least one gap; borrow the top gap if a bucket is empty.
+      buckets.forEach((bucket) => { if (!bucket.length) bucket.push(ordered[0]); });
+
+      const PLACEHOLDERS = ["short theme", "short task", "gap skill", "real-free-docs-url", "one sentence", "<no gap recorded>", "what changed"];
+      const looksLikePlaceholder = (week) => {
+        const text = JSON.stringify(week).toLowerCase();
+        return PLACEHOLDERS.some((p2) => text.indexOf(p2) >= 0);
+      };
+
+      const runWeek = async (index) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const p2 = weekPrompt(intake, gaps.gaps, intake.hoursPerWeek, index + 1, weeks, buckets[index]);
+            const week = await generateJson("plan-week", p2.system, p2.user, validateWeek, { temperature: 0.35, maxTokens: 900 });
+            if (looksLikePlaceholder(week)) continue;
+            const allowed = buckets[index].map((g) => g.skill);
+            week.tasks.forEach((t) => { if (allowed.indexOf(t.gap) < 0) t.gap = allowed[0] || t.gap; });
+            return week;
+          } catch (error) {
+            if (attempt === 1) return null;
+          }
+        }
+        return null;
+      };
+
+      const proj = projectsPrompt(intake, gaps.gaps, profile);
+      const weekJobs = buckets.map((_, i) => runWeek(i));
+      const projectsJob = generateJson("plan-projects", proj.system, proj.user, validateProjects, { temperature: 0.35, maxTokens: 800 })
+        .then((value) => (value && value.length ? value : null))
+        .catch(() => null);
       const [weekResults, projects] = await Promise.all([Promise.all(weekJobs), projectsJob]);
 
-      const ranked = gaps.gaps.slice().sort((a, b) => (rank[a.severity] || 0) - (rank[b.severity] || 0));
       const fallbackWeek = (index) => {
-        const skill = ranked.length ? ranked[index % ranked.length].skill : "the core requirement";
+        const bucket = buckets[index].length ? buckets[index] : [ordered[0]];
+        const perTask = Math.max(1, Math.round((intake.hoursPerWeek / 3) * 10) / 10);
         return {
-          theme: "Work on " + skill,
+          fallback: true,
+          theme: "Work on " + bucket.map((g) => g.skill).join(" and "),
           tasks: [
-            { id: "", title: "Read the core material for " + skill, type: "learn", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Work through the official documentation and write down three things you did not know." },
-            { id: "", title: "Build one small piece using " + skill, type: "build", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Keep it under a day of work and make it run end to end." },
-            { id: "", title: "Publish the evidence for " + skill, type: "prove", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Push it to a repo with a README a reviewer can follow." }
+            { title: "Read the core material for " + bucket[0].skill, type: "learn", hours: perTask, gap: bucket[0].skill, detail: "Work through the official documentation and write down three things you did not know." },
+            { title: "Build one small piece using " + bucket[0].skill, type: "build", hours: perTask, gap: bucket[0].skill, detail: "Keep it under a day of work and make it run end to end." },
+            { title: "Publish the evidence for " + (bucket[1] ? bucket[1].skill : bucket[0].skill), type: "prove", hours: perTask, gap: bucket[1] ? bucket[1].skill : bucket[0].skill, detail: "Push it to a repo with a README a reviewer can follow." }
           ]
         };
       };
@@ -186,15 +229,18 @@ module.exports = async function handler(req, res) {
         assembled.push({
           week: i + 1,
           theme: week.theme,
+          fallback: Boolean(week.fallback),
           focusGaps: Array.from(new Set(week.tasks.map((t) => t.gap))).slice(0, 4),
           tasks: week.tasks.map((t, ti) => Object.assign({}, t, { id: "w" + (i + 1) + "-t" + (ti + 1) }))
         });
       }
+
       const plan = {
         objective: "Close the " + gaps.gaps.length + " gaps between this profile and a " + (intake.targetRole || "target") + " role, ending in evidence a reviewer can open.",
         weeks: assembled,
         projects: projects || [],
-        rationale: "Weeks run from the most severe gap to the least, and every task ends in something a hiring manager can check rather than a course finished."
+        rationale: "Each gap is scheduled once, most severe first, and every task ends in something a hiring manager can check rather than a course finished.",
+        note: timelineNote
       };
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;

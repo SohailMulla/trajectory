@@ -60,6 +60,13 @@
       Object.keys(data).forEach(function (k) {
         if (data[k] != null) S[k] = data[k];
       });
+      if (!Array.isArray(S.doneLog)) S.doneLog = [];
+      S.doneLog = S.doneLog.map(function (entry) {
+        if (typeof entry === "string") return { title: entry, gap: "", hours: 0 };
+        if (entry && typeof entry === "object" && entry.title) return entry;
+        return null;
+      }).filter(Boolean);
+      if (!Array.isArray(S.completed)) S.completed = [];
     } catch (e) {}
   }
 
@@ -314,9 +321,9 @@
       '<div class="topbar-actions"><button class="btn btn-sm" data-action="nav" data-view="coach">Stuck? Ask the coach</button></div></div>' +
       '<div class="card card-pad" style="margin-bottom:16px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">' +
       '<span class="chip">' + plan.weeks.length + " weeks</span>" +
-      '<span class="chip">' + totalHours.toFixed(0) + " hours total</span>" +
+      '<span class="chip">' + Math.round(totalHours) + " hours total</span>" +
       '<span class="chip">' + S.completed.length + " done</span>" +
-      '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + "</span></div>" +
+      '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + (plan.note ? " " + esc(plan.note) : "") + "</span></div>" +
       ((S.doneLog && S.doneLog.length)
         ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Already done, kept across re-plans</h2></div><div class="card-body"><ul class="list">' +
           S.doneLog.map(function (d) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(d.title) + "</strong> " + esc(d.gap) + " · " + esc(d.hours) + "h</span></li>"; }).join("") +
@@ -331,7 +338,8 @@
         .map(function (w) {
           return (
             '<section class="week"><div class="week-head"><div><span class="wk">WEEK ' + w.week + "</span><h2>" + esc(w.theme) + "</h2></div>" +
-            '<span class="chip">' + w.tasks.reduce(function (n, t) { return n + t.hours; }, 0) + "h</span></div>" +
+            (w.fallback ? '<span class="chip major" title="The model did not return this week, so it was built locally from your gaps">built locally</span>' : "") +
+            '<span class="chip">' + (Math.round(w.tasks.reduce(function (n, t) { return n + t.hours; }, 0) * 10) / 10) + "h</span></div>" +
             '<div class="tasks">' +
             w.tasks
               .map(function (t) {
@@ -421,7 +429,9 @@
 
   function emptyPlan() {
     return '<div class="topbar"><div><h1>Plan</h1><p class="sub">The plan pass has not completed yet.</p></div></div>' +
-      '<div class="card card-pad"><p class="muted">Your profile and gaps are saved. Run the plan pass again to get the week-by-week work.</p>' +
+      '<div class="card card-pad"><p class="muted">' + (S.analysis && S.analysis.gaps && S.analysis.gaps.length === 0
+        ? "No gaps were found against this rubric, so there is nothing to schedule. Keep shipping one new artifact a month to stay current."
+        : "Your profile and gaps are saved. Run the plan pass again to get the week-by-week work.") + "</p>" +
       '<div style="margin-top:14px"><button class="btn btn-primary" data-action="resume">Build the plan</button></div></div>';
   }
 
@@ -434,8 +444,8 @@
       (r
         ? '<div class="report"><div class="card card-pad"><h2>' + esc(r.report.headline) + "</h2>" +
           '<p class="muted" style="margin-top:10px">' + esc(r.report.note) + "</p>" +
-          '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="chip">readiness now ' + r.readiness + "</span>" +
-          '<span class="chip ok">projected ' + r.projected + "</span></div></div>" +
+          '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="chip">readiness at the start ' + r.readiness + "</span>" +
+          '<span class="chip ok">readiness now ' + r.projected + "</span></div></div>" +
           '<div class="cols-2"><div class="card"><div class="card-head"><h2>Backed by finished work</h2></div><div class="card-body"><ul class="list">' +
           (r.report.closed.length ? r.report.closed.map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") : '<li><span></span><span class="muted">Nothing closed yet. Tick a task off in the plan.</span></li>') +
           "</ul></div></div>" +
@@ -455,6 +465,7 @@
     document.getElementById("nav").innerHTML = navItems();
     sidebarStatus();
     var main = document.getElementById("main");
+    if (S.view === "run" && !S.busy) S.view = hasPlan() ? "overview" : S.analysis ? "gaps" : "intake";
     if (S.view === "intake") main.innerHTML = viewIntake();
     else if (S.view === "run") main.innerHTML = viewRun();
     else if (S.view === "overview") main.innerHTML = viewOverview();
@@ -698,6 +709,17 @@
       })
       .catch(function () { toast("Could not load the example."); });
   }
+
+  document.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "targetRole") {
+      var input = document.getElementById("customRole");
+      if (input) {
+        var custom = event.target.value === "other";
+        input.style.display = custom ? "" : "none";
+        if (custom) input.focus();
+      }
+    }
+  });
 
   document.addEventListener("click", function (event) {
     var el = event.target.closest("[data-action]");
