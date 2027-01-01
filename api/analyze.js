@@ -97,6 +97,11 @@ module.exports = async function handler(req, res) {
       const gaps = validateGaps(body.analysis);
       const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek);
       const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 1600 });
+      plan.weeks.forEach((w) => {
+        if (!w.focusGaps || !w.focusGaps.length) {
+          w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
+        }
+      });
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;
     }
