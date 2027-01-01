@@ -48,7 +48,7 @@ module.exports = async function handler(req, res) {
         return;
       }
       const { system, user } = profilePrompt(intake);
-      const profile = await generateJson("parse", system, user, validateProfile, { temperature: 0.2 });
+      const profile = await generateJson("parse", system, user, validateProfile, { temperature: 0.2, maxTokens: 1300 });
       res.status(200).json({ stage, profile, ms: Date.now() - started });
       return;
     }
@@ -57,7 +57,7 @@ module.exports = async function handler(req, res) {
       const profile = validateProfile(body.profile);
       const rubric = rubricFor(intake.targetRole);
       const { system, user } = gapsPrompt(intake, profile, rubric);
-      const result = await generateJson("gaps", system, user, validateGaps, { temperature: 0.25, maxTokens: 1900 });
+      const result = await generateJson("gaps", system, user, validateGaps, { temperature: 0.25, maxTokens: 1700 });
       res.status(200).json({
         stage,
         requirements: result.requirements,
@@ -74,7 +74,7 @@ module.exports = async function handler(req, res) {
     if (stage === "plan") {
       const gaps = validateGaps(body.analysis);
       const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek);
-      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 1600 });
+      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 2400 });
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;
     }
