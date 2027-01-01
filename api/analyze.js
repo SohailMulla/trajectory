@@ -1,7 +1,7 @@
 const { generateJson, LlmError } = require("../lib/llm");
 const { profilePrompt, gapsPrompt, planPrompt } = require("../lib/prompts");
-const { validateProfile, validateGaps, validatePlan } = require("../lib/validate");
-const { rubricFor } = require("../lib/rubrics");
+const { validateProfile, validateGaps, validateAssessments, validatePlan } = require("../lib/validate");
+const { rubricFor, RUBRICS } = require("../lib/rubrics");
 const { readinessFor } = require("../lib/score");
 
 function readBody(req) {
@@ -56,16 +56,38 @@ module.exports = async function handler(req, res) {
     if (stage === "gaps") {
       const profile = validateProfile(body.profile);
       const rubric = rubricFor(intake.targetRole);
-      const { system, user } = gapsPrompt(intake, profile, rubric);
-      const result = await generateJson("gaps", system, user, validateGaps, { temperature: 0.25, maxTokens: 2400 });
+      const base = rubric.requirements.length ? rubric : { label: rubric.label, note: rubric.note, requirements: RUBRICS.fullstack.requirements };
+      const { system, user } = gapsPrompt(intake, profile, base);
+      const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 2000 });
+      const rank = { core: 3, important: 2, nice: 1 };
+      const gaps = [];
+      for (const req of base.requirements) {
+        const found = result.assessments.find((a) => a.skill.toLowerCase().trim() === req.skill.toLowerCase().trim());
+        if (!found || found.currentLevel >= req.targetLevel) continue;
+        const distance = req.targetLevel - found.currentLevel;
+        let severity = "minor";
+        if (req.importance === "core" && (distance >= 2 || found.evidenceKind === "missing")) severity = "critical";
+        else if ((req.importance === "core" && distance >= 1) || (req.importance === "important" && distance >= 2) || found.evidenceKind === "missing") severity = "major";
+        gaps.push({
+          skill: req.skill,
+          currentLevel: found.currentLevel,
+          targetLevel: req.targetLevel,
+          severity,
+          evidenceKind: found.evidenceKind,
+          evidence: found.evidence,
+          why: found.why || req.why,
+          proofTask: found.proofTask || "A small artifact that demonstrates " + req.skill + " in a project a reviewer can open."
+        });
+      }
+      gaps.sort((a, b) => rank[b.severity === "critical" ? "core" : b.severity === "major" ? "important" : "nice"] - rank[a.severity === "critical" ? "core" : a.severity === "major" ? "important" : "nice"]);
       res.status(200).json({
         stage,
-        requirements: result.requirements,
-        gaps: result.gaps,
+        requirements: base.requirements,
+        gaps,
         strengths: result.strengths,
         fitNote: result.fitNote,
-        readiness: readinessFor(result.gaps, result.requirements),
-        rubric: { label: rubric.label, note: rubric.note },
+        readiness: readinessFor(gaps, base.requirements),
+        rubric: { label: base.label, note: base.note },
         ms: Date.now() - started
       });
       return;
