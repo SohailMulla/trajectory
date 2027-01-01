@@ -178,7 +178,7 @@ button { font: inherit; color: inherit; }
 .card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .card-pad { padding: 20px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line-soft); }
-.card-head h3 { font-size: 14.5px; }
+.card-head h2, .card-head h3 { font-size: 14.5px; }
 .card-body { padding: 18px 20px; }
 
 /* ---------- intake ---------- */
@@ -364,7 +364,7 @@ h1 { font-size: 26px; letter-spacing: -0.028em; }
 
 .card { box-shadow: var(--shadow); }
 .card-head { padding: 15px 22px; }
-.card-head h3 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.card-head h2, .card-head h3 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .card-body { padding: 20px 22px; }
 
 /* readiness block */

@@ -149,7 +149,7 @@
       '<div class="field"><label for="timeline">Timeline</label><input id="timeline" type="text" value="' + esc(S.intake.timeline) + '" /></div>' +
       '<button class="btn btn-primary" data-action="analyze">Analyse my profile</button>' +
       "</div>" +
-      '<div class="card"><div class="card-head"><h3>What happens when you run it</h3></div><div class="card-body">' +
+      '<div class="card"><div class="card-head"><h2>What happens when you run it</h2></div><div class="card-body">' +
       '<div class="steps">' +
       '<div class="step"><span class="marker">1</span><div><h4>Read the evidence</h4><p>Each skill gets a level from 0 to 4 and a quote from your material.</p></div></div>' +
       '<div class="step"><span class="marker">2</span><div><h4>Compare to the role</h4><p>Weighted rubric for the target job, then a gap per requirement you do not meet.</p></div></div>' +
@@ -237,10 +237,10 @@
       '<span class="chip">' + done + "/" + total + " tasks done</span>" +
       '<span class="chip ok">was ' + a.readiness + " at the start</span></div></div></div></div>" +
       '<div class="cols-2">' +
-      '<div class="card"><div class="card-head"><h3>Strongest evidence</h3></div><div class="card-body"><ul class="list">' +
+      '<div class="card"><div class="card-head"><h2>Strongest evidence</h2></div><div class="card-body"><ul class="list">' +
       (a.strengths || []).map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") +
       "</ul></div></div>" +
-      '<div class="card"><div class="card-head"><h3>Next three tasks</h3></div><div class="card-body">' +
+      '<div class="card"><div class="card-head"><h2>Next three tasks</h2></div><div class="card-body">' +
       (nextTasks.length
         ? nextTasks.map(function (x) {
             return '<div style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><p style="font-size:13.5px">' + esc(x.t.title) + "</p>" +
@@ -248,7 +248,7 @@
           }).join("")
         : '<p class="muted">Everything in the plan is done. Re-plan to close the remaining gaps.</p>') +
       "</div></div></div>" +
-      '<div class="card" style="margin-top:16px"><div class="card-head"><h3>Skills the agent read from your material</h3><span class="chip">' + a.profile.skills.length + "</span></div><div class='card-body'><div class='gap-list'>" +
+      '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Skills the agent read from your material</h2><span class="chip">' + a.profile.skills.length + "</span></div><div class='card-body'><div class='gap-list'>" +
       a.profile.skills
         .map(function (s) {
           return (
@@ -276,7 +276,7 @@
           gaps
             .map(function (g) {
               return (
-                '<article class="gap is-' + esc(g.severity) + '"><div class="gap-top"><h3>' + esc(g.skill) + '</h3><div style="display:flex;gap:8px;align-items:center">' +
+                '<article class="gap is-' + esc(g.severity) + '"><div class="gap-top"><h2>' + esc(g.skill) + '</h2><div style="display:flex;gap:8px;align-items:center">' +
                 '<span class="chip ' + sevClass(g.severity) + '">' + esc(g.severity) + "</span>" +
                 '<span class="levels">' + levelBar(g.currentLevel) + " <span>L" + g.currentLevel + " → L" + g.targetLevel + "</span></span>" +
                 "</div></div>" +
@@ -288,8 +288,8 @@
             })
             .join("") +
           "</div>"
-        : '<div class="empty"><h3>No gaps found</h3><p>The profile meets every requirement in this rubric.</p></div>') +
-      '<div class="card" style="margin-top:16px"><div class="card-head"><h3>Role rubric</h3><span class="chip">' + esc(a.targetRole) + "</span></div><div class=\"card-body\"><div class=\"gap-list\">" +
+        : '<div class="empty"><h2>No gaps found</h2><p>The profile meets every requirement in this rubric.</p></div>') +
+      '<div class="card" style="margin-top:16px"><div class="card-head"><h2>Role rubric</h2><span class="chip">' + esc(a.targetRole) + "</span></div><div class=\"card-body\"><div class=\"gap-list\">" +
       a.requirements
         .map(function (r) {
           return (
@@ -318,19 +318,19 @@
       '<span class="chip">' + S.completed.length + " done</span>" +
       '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + "</span></div>" +
       ((S.doneLog && S.doneLog.length)
-        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Already done, kept across re-plans</h3></div><div class="card-body"><ul class="list">' +
+        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Already done, kept across re-plans</h2></div><div class="card-body"><ul class="list">' +
           S.doneLog.map(function (d) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(d.title) + "</strong> " + esc(d.gap) + " · " + esc(d.hours) + "h</span></li>"; }).join("") +
           "</ul></div></div>"
         : "") +
       (S.changes && S.changes.length
-        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>What changed in the last re-plan</h3></div><div class="card-body"><ul class="list">' +
+        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>What changed in the last re-plan</h2></div><div class="card-body"><ul class="list">' +
           S.changes.map(function (c) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(c.what) + "</strong> " + esc(c.why) + "</span></li>"; }).join("") +
           "</ul></div></div>"
         : "") +
       plan.weeks
         .map(function (w) {
           return (
-            '<section class="week"><div class="week-head"><div><span class="wk">WEEK ' + w.week + "</span><h3>" + esc(w.theme) + "</h3></div>" +
+            '<section class="week"><div class="week-head"><div><span class="wk">WEEK ' + w.week + "</span><h2>" + esc(w.theme) + "</h2></div>" +
             '<span class="chip">' + w.tasks.reduce(function (n, t) { return n + t.hours; }, 0) + "h</span></div>" +
             '<div class="tasks">' +
             w.tasks
@@ -351,7 +351,7 @@
           );
         })
         .join("") +
-      '<div class="card" style="margin-top:8px"><div class="card-head"><h3>Re-plan around what actually happened</h3></div><div class="card-body">' +
+      '<div class="card" style="margin-top:8px"><div class="card-head"><h2>Re-plan around what actually happened</h2></div><div class="card-body">' +
       '<div class="field"><label for="adaptNote">What got in the way, or what went faster than expected?</label>' +
       '<textarea id="adaptNote" style="min-height:90px" placeholder="e.g. I finished the testing tasks but lost the weekend to exams, so I have 6 hours this week instead of 12."></textarea></div>' +
       '<div class="row-2"><div class="field"><label for="adaptHours">Hours per week from now</label><input id="adaptHours" type="number" min="2" max="40" value="' + esc(S.intake.hoursPerWeek) + '" /></div>' +
@@ -371,7 +371,7 @@
             .map(function (p) {
               return (
                 '<article class="proj"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
-                "<h3>" + esc(p.title) + '</h3><span class="chip">' + esc(p.level) + "</span></div>" +
+                "<h2>" + esc(p.title) + '</h2><span class="chip">' + esc(p.level) + "</span></div>" +
                 "<p>" + esc(p.brief) + "</p>" +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap">' + p.gapsClosed.map(function (g) { return '<span class="chip">' + esc(g) + "</span>"; }).join("") + "</div>" +
                 '<div class="deliverable"><span class="eyebrow">Deliverable</span><br />' + esc(p.deliverable) + "</div></article>"
@@ -379,7 +379,7 @@
             })
             .join("") +
           "</div>"
-        : '<div class="empty"><h3>No projects yet</h3><p>Re-run the analysis to generate practice work.</p></div>')
+        : '<div class="empty"><h2>No projects yet</h2><p>Re-run the analysis to generate practice work.</p></div>')
     );
   }
 
@@ -436,18 +436,18 @@
           '<p class="muted" style="margin-top:10px">' + esc(r.report.note) + "</p>" +
           '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="chip">readiness now ' + r.readiness + "</span>" +
           '<span class="chip ok">projected ' + r.projected + "</span></div></div>" +
-          '<div class="cols-2"><div class="card"><div class="card-head"><h3>Backed by finished work</h3></div><div class="card-body"><ul class="list">' +
+          '<div class="cols-2"><div class="card"><div class="card-head"><h2>Backed by finished work</h2></div><div class="card-body"><ul class="list">' +
           (r.report.closed.length ? r.report.closed.map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") : '<li><span></span><span class="muted">Nothing closed yet. Tick a task off in the plan.</span></li>') +
           "</ul></div></div>" +
-          '<div class="card"><div class="card-head"><h3>Still open</h3></div><div class="card-body"><ul class="list">' +
+          '<div class="card"><div class="card-head"><h2>Still open</h2></div><div class="card-body"><ul class="list">' +
           r.report.remaining
             .map(function (x) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(x.skill) + "</strong> — " + esc(x.nextStep) + "</span></li>"; })
             .join("") +
           "</ul></div></div></div>" +
-          '<div class="card"><div class="card-head"><h3>Next week</h3></div><div class="card-body"><ul class="list">' +
+          '<div class="card"><div class="card-head"><h2>Next week</h2></div><div class="card-body"><ul class="list">' +
           r.report.nextSteps.map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") +
           "</ul></div></div></div>"
-        : '<div class="empty"><h3>No report yet</h3><p>Generate one once you have ticked off some plan tasks. It only counts work you actually finished.</p></div>')
+        : '<div class="empty"><h2>No report yet</h2><p>Generate one once you have ticked off some plan tasks. It only counts work you actually finished.</p></div>')
     );
   }
 
