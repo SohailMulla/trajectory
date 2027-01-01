@@ -96,7 +96,7 @@ module.exports = async function handler(req, res) {
     if (stage === "plan") {
       const gaps = validateGaps(body.analysis);
       const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek);
-      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 2400 });
+      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 1600 });
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;
     }
