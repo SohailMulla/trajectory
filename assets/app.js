@@ -123,8 +123,9 @@
       el.textContent = "No analysis yet. Add your material to start.";
       return;
     }
-    var done = S.completed.length;
-    var total = allTasks().length;
+    var tasks = allTasks();
+    var done = tasks.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
+    var total = tasks.length;
     el.innerHTML =
       "<strong style=\"color:var(--text);font-weight:600\">" + esc(S.analysis.targetRole) + "</strong><br />" +
       "Readiness " + readinessNow() + "/100 · " + done + " of " + total + " tasks done";
@@ -218,8 +219,9 @@
   function viewOverview() {
     var a = S.analysis;
     var plan = S.plan;
-    var done = S.completed.length;
-    var total = allTasks().length;
+    var tasks = allTasks();
+    var done = tasks.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
+    var total = tasks.length;
     var critical = a.gaps.filter(function (g) { return g.severity === "critical"; }).length;
     var nextTasks = allTasks()
       .map(function (t) { return { t: t, w: { week: (t.id || "").replace(/^v[0-9]+-/, "").replace(/^w([0-9]+)-.*$/, "$1") } }; })
