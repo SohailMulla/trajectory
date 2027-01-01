@@ -306,9 +306,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line); ou
 .report { display: grid; gap: 16px; }
 .report h2 { font-size: 19px; line-height: 1.4; letter-spacing: -0.02em; }
 .cols-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.list { display: grid; gap: 8px; margin: 0; padding: 0; }
-.list li { list-style: none; display: grid; grid-template-columns: 14px 1fr; gap: 10px; font-size: 13.5px; color: var(--muted); }
-.list li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-top: 8px; }
+.list { display: grid; gap: 9px; margin: 0; padding: 0; }
+.list li { list-style: none; display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.list li::before { content: ""; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
 
 /* ---------- misc ---------- */
 .error { border: 1px solid rgba(224, 106, 94, 0.35); background: rgba(224, 106, 94, 0.08); color: #f0b7b1; border-radius: var(--radius-sm); padding: 12px 14px; font-size: 13.5px; }

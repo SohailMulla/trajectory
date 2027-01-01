@@ -200,7 +200,7 @@
       '<span class="chip">' + done + "/" + total + " tasks done</span></div></div></div></div>" +
       '<div class="cols-2">' +
       '<div class="card"><div class="card-head"><h3>Strongest evidence</h3></div><div class="card-body"><ul class="list">' +
-      (a.strengths || []).map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") +
+      (a.strengths || []).map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") +
       "</ul></div></div>" +
       '<div class="card"><div class="card-head"><h3>Next three tasks</h3></div><div class="card-body">' +
       (nextTasks.length
@@ -280,7 +280,7 @@
       '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + "</span></div>" +
       (S.changes && S.changes.length
         ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>What changed in the last re-plan</h3></div><div class="card-body"><ul class="list">' +
-          S.changes.map(function (c) { return "<li><span></span><span><strong style=\"color:var(--text);font-weight:500\">" + esc(c.what) + "</strong> " + esc(c.why) + "</span></li>"; }).join("") +
+          S.changes.map(function (c) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(c.what) + "</strong> " + esc(c.why) + "</span></li>"; }).join("") +
           "</ul></div></div>"
         : "") +
       plan.weeks
@@ -388,15 +388,15 @@
           '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="chip">readiness now ' + r.readiness + "</span>" +
           '<span class="chip ok">projected ' + r.projected + "</span></div></div>" +
           '<div class="cols-2"><div class="card"><div class="card-head"><h3>Backed by finished work</h3></div><div class="card-body"><ul class="list">' +
-          (r.report.closed.length ? r.report.closed.map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") : '<li><span></span><span class="muted">Nothing closed yet. Tick a task off in the plan.</span></li>') +
+          (r.report.closed.length ? r.report.closed.map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") : '<li><span></span><span class="muted">Nothing closed yet. Tick a task off in the plan.</span></li>') +
           "</ul></div></div>" +
           '<div class="card"><div class="card-head"><h3>Still open</h3></div><div class="card-body"><ul class="list">' +
           r.report.remaining
-            .map(function (x) { return "<li><span></span><span><strong style=\"color:var(--text);font-weight:500\">" + esc(x.skill) + "</strong> — " + esc(x.nextStep) + "</span></li>"; })
+            .map(function (x) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(x.skill) + "</strong> — " + esc(x.nextStep) + "</span></li>"; })
             .join("") +
           "</ul></div></div></div>" +
           '<div class="card"><div class="card-head"><h3>Next week</h3></div><div class="card-body"><ul class="list">' +
-          r.report.nextSteps.map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") +
+          r.report.nextSteps.map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") +
           "</ul></div></div></div>"
         : '<div class="empty"><h3>No report yet</h3><p>Generate one once you have ticked off some plan tasks. It only counts work you actually finished.</p></div>')
     );
