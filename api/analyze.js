@@ -159,7 +159,7 @@ module.exports = async function handler(req, res) {
 
       const weekJobs = [];
       for (let i = 1; i <= weeks; i++) {
-        const p = weekPrompt(intake, gaps.gaps, perWeek, i, weeks);
+        const p = weekPrompt(intake, gaps.gaps, intake.hoursPerWeek, i, weeks);
         weekJobs.push(generateJson("plan-week", p.system, p.user, validateWeek, { temperature: 0.4, maxTokens: 900 }).catch(() => null));
       }
       const proj = projectsPrompt(intake, gaps.gaps, profile);
