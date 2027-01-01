@@ -207,9 +207,7 @@
       if (gap) {
         var mine = tasks.filter(function (t) { return t.gap === req.skill; });
         var doneCount = mine.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
-        var doneBefore = (S.doneLog || []).filter(function (d) { return d.gap === req.skill; }).length;
-        var totalForGap = mine.length + doneBefore;
-        var ratio = totalForGap ? (doneCount + doneBefore) / totalForGap : 0;
+        var ratio = mine.length ? doneCount / mine.length : 0;
         current = gap.currentLevel + (gap.targetLevel - gap.currentLevel) * ratio;
       }
       earned += weight * Math.min(Math.round(current), req.targetLevel);
@@ -369,7 +367,7 @@
   }
 
   function viewPractice() {
-    if (!hasPlan()) return emptyPlan();
+    if (!hasPlan()) return zeroGaps() || emptyPlan();
     var plan = S.plan;
     return (
       '<div class="topbar"><div><h1>Practice</h1><p class="sub">Projects at your level. Each one closes named gaps and ends in a deliverable you can link in an application.</p></div></div>' +
@@ -427,6 +425,13 @@
     );
   }
 
+  function zeroGaps() {
+    if (!(S.analysis && S.analysis.gaps && S.analysis.gaps.length === 0)) return "";
+    return '<div class="topbar"><div><h1>Nothing to schedule</h1><p class="sub">This profile already meets every requirement in the rubric, so there are no gaps, no plan and no report to write.</p></div></div>' +
+      '<div class="card card-pad"><p class="muted">Keep it current: ship one new artifact a month and re-run the analysis when you change target role.</p>' +
+      '<div style="margin-top:14px"><button class="btn btn-sm" data-action="nav" data-view="intake">Update my material</button></div></div>';
+  }
+
   function emptyPlan() {
     return '<div class="topbar"><div><h1>Plan</h1><p class="sub">The plan pass has not completed yet.</p></div></div>' +
       '<div class="card card-pad"><p class="muted">' + (S.analysis && S.analysis.gaps && S.analysis.gaps.length === 0
@@ -436,7 +441,7 @@
   }
 
   function viewReport() {
-    if (!hasPlan()) return emptyPlan();
+    if (!hasPlan()) return zeroGaps() || emptyPlan();
     var r = S.report;
     return (
       '<div class="topbar"><div><h1>Progress report</h1><p class="sub">Written from what you actually completed. This is the paragraph you can send a mentor, or paste into an application.</p></div>' +
@@ -465,7 +470,22 @@
     document.getElementById("nav").innerHTML = navItems();
     sidebarStatus();
     var main = document.getElementById("main");
-    if (S.view === "run" && !S.busy) S.view = hasPlan() ? "overview" : S.analysis ? "gaps" : "intake";
+    if (S.view === "run" && !S.busy) {
+      S.view = hasPlan() ? "overview" : S.analysis ? "gaps" : "intake";
+      S.interrupted = true;
+    }
+    if (S.interrupted) {
+      var banner = document.getElementById("interrupt-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "interrupt-banner";
+        banner.className = "error";
+        banner.style.margin = "0 0 16px";
+        banner.innerHTML = "<p>The last run was interrupted, so this is the result from before it. Your material is still here.</p>" +
+          '<button class="btn btn-sm" data-action="analyze" style="margin-top:10px">Run it again</button>';
+        main.prepend(banner);
+      }
+    }
     if (S.view === "intake") main.innerHTML = viewIntake();
     else if (S.view === "run") main.innerHTML = viewRun();
     else if (S.view === "overview") main.innerHTML = viewOverview();

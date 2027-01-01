@@ -189,7 +189,8 @@ module.exports = async function handler(req, res) {
       const runWeek = async (index) => {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            const p2 = weekPrompt(intake, gaps.gaps, intake.hoursPerWeek, index + 1, weeks, buckets[index]);
+            const taskCount = Math.min(5, Math.max(3, buckets[index].length));
+            const p2 = weekPrompt(intake, gaps.gaps, intake.hoursPerWeek, index + 1, weeks, buckets[index], taskCount);
             const week = await generateJson("plan-week", p2.system, p2.user, validateWeek, { temperature: 0.35, maxTokens: 900 });
             if (looksLikePlaceholder(week)) continue;
             const allowed = buckets[index].map((g) => g.skill);
@@ -235,12 +236,28 @@ module.exports = async function handler(req, res) {
         });
       }
 
+      // Coverage check: every gap must own at least one task, even on a very short timeline.
+      const coveredSkills = new Set(assembled.flatMap((w) => w.tasks.map((t2) => t2.gap)));
+      const unscheduled = ordered.map((g) => g.skill).filter((skill) => !coveredSkills.has(skill));
+      unscheduled.forEach((skill) => {
+        const target = assembled.slice().sort((a, b) => a.tasks.length - b.tasks.length)[0];
+        if (!target) return;
+        target.tasks.push({
+          title: "Prove " + skill,
+          type: "prove",
+          hours: Math.max(1, Math.round((intake.hoursPerWeek / 4) * 10) / 10),
+          gap: skill,
+          detail: "One small artifact that shows " + skill + ", pushed where a reviewer can open it."
+        });
+        target.tasks = target.tasks.map((t2, ti) => Object.assign({}, t2, { id: "w" + target.week + "-t" + (ti + 1) }));
+      });
+
       const plan = {
         objective: "Close the " + gaps.gaps.length + " gaps between this profile and a " + (intake.targetRole || "target") + " role, ending in evidence a reviewer can open.",
         weeks: assembled,
         projects: projects || [],
         rationale: "Each gap is scheduled once, most severe first, and every task ends in something a hiring manager can check rather than a course finished.",
-        note: timelineNote
+        note: [timelineNote, unscheduled.length ? unscheduled.length + " gap" + (unscheduled.length === 1 ? "" : "s") + " did not fit the weeks you chose, so they were added as proof tasks at the end of the shortest week." : ""].filter(Boolean).join(" ")
       };
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;

@@ -31,7 +31,7 @@ function validateAdaptShape(raw) {
   };
 }
 
-function rebuild(plan, decision, version, hoursPerWeek) {
+function rebuild(plan, decision, version, hoursPerWeek, gaps) {
   const byTitle = {};
   plan.weeks.forEach((w) => w.tasks.forEach((t) => { byTitle[t.title] = t; }));
   const weeks = plan.weeks.map((w, index) => {
@@ -49,11 +49,40 @@ function rebuild(plan, decision, version, hoursPerWeek) {
       tasks: tasks.map((t, ti) => Object.assign({}, t, { id: "v" + version + "-w" + w.week + "-t" + (ti + 1) }))
     };
   });
+  // Coverage: a gap must never end with zero tasks. Re-add one where the model dropped the last.
+  const covered = new Set(weeks.flatMap((w) => w.tasks.map((t) => t.gap)));
+  const missing = (gaps || []).map((g) => g.skill).filter((skill) => !covered.has(skill));
+  missing.forEach((skill) => {
+    const target = weeks.slice().sort((a, b) => a.tasks.length - b.tasks.length)[0];
+    if (!target) return;
+    target.tasks.push({
+      id: "",
+      title: "Keep " + skill + " moving",
+      type: "prove",
+      hours: Math.max(1, Math.round((hoursPerWeek / 3) * 10) / 10),
+      gap: skill,
+      detail: "One small artifact that shows " + skill + ", pushed where a reviewer can open it."
+    });
+  });
+
+  // Hours: every week lands within 15% of the weekly budget unless it carries extra coverage tasks.
+  weeks.forEach((w) => {
+    const total = w.tasks.reduce((n, t) => n + t.hours, 0);
+    const min = hoursPerWeek * 0.85;
+    if (total < min && w.tasks.length) {
+      const scale = min / total;
+      w.tasks = w.tasks.map((t) => Object.assign({}, t, { hours: Math.round(t.hours * scale * 10) / 10 }));
+    }
+    w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 5);
+    w.tasks = w.tasks.map((t, ti) => Object.assign({}, t, { id: "v" + version + "-w" + w.week + "-t" + (ti + 1) }));
+  });
+
   return {
     objective: plan.objective,
     weeks,
     projects: plan.projects || [],
-    rationale: decision.rationale || "Adjusted around the hours you actually have."
+    rationale: decision.rationale || "Adjusted around the hours you actually have.",
+    note: missing.length ? missing.length + " gap" + (missing.length === 1 ? "" : "s") + " had lost their tasks in the re-plan and were given one back." : ""
   };
 }
 
@@ -65,6 +94,14 @@ module.exports = async function handler(req, res) {
   const hours = Math.max(2, Math.min(40, Math.round(Number(body.hoursPerWeek || intake.hoursPerWeek) || 10)));
   const version = Number(body.planVersion) || 1;
   const plan = body.plan || { weeks: [], projects: [] };
+  const nothingNew = !String(body.note || "").trim() && Number(body.hoursPerWeek || intake.hoursPerWeek) === Number(intake.hoursPerWeek) && !(Array.isArray(body.completed) && body.completed.length);
+  if (nothingNew && plan.weeks && plan.weeks.length) {
+    res.status(200).json({
+      plan: rebuild(plan, { weeks: [], changes: [], rationale: "Nothing changed, so the plan is untouched." }, version, hours, (body.analysis && body.analysis.gaps) || []),
+      changes: [{ what: "No change", why: "Nothing new to adapt to: same hours, no completed tasks, no note." }]
+    });
+    return;
+  }
   try {
     const { system, user } = adaptPrompt(
       { targetRole: String(intake.targetRole || ""), goal: String(intake.goal || ""), timeline: String(intake.timeline || "4 weeks") },
@@ -75,7 +112,7 @@ module.exports = async function handler(req, res) {
       hours
     );
     const decision = await generateJson("adapt", system, user, validateAdaptShape, { temperature: 0.3, maxTokens: 900 });
-    res.status(200).json({ plan: rebuild(plan, decision, version, hours), changes: decision.changes });
+    res.status(200).json({ plan: rebuild(plan, decision, version, hours, (body.analysis && body.analysis.gaps) || []), changes: decision.changes });
   } catch (error) {
     // Honest fallback: keep the same tasks, rebalance to the hours actually available.
     const changes = [{
@@ -83,6 +120,6 @@ module.exports = async function handler(req, res) {
       why: "The planning model did not answer in time, so the plan was adjusted locally to " + hours + " hours a week rather than left stale."
     }];
     const decision = { weeks: [], changes, rationale: "Rebalanced to the hours you actually have." };
-    res.status(200).json({ plan: rebuild(plan, decision, version, hours), changes, degraded: true });
+    res.status(200).json({ plan: rebuild(plan, decision, version, hours, (body.analysis && body.analysis.gaps) || []), changes, degraded: true });
   }
 };
