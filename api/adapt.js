@@ -26,7 +26,10 @@ module.exports = async function handler(req, res) {
       String(body.note || ""),
       Math.max(2, Math.min(40, Math.round(hours)))
     );
-    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 2400 });
+    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 1800 });
+    result.plan.weeks.forEach((w) => {
+      if (!w.focusGaps || !w.focusGaps.length) w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
+    });
     res.status(200).json(result);
   } catch (error) {
     res.status(error instanceof LlmError ? error.status : 500).json({ error: error.message || "Something went wrong.", detail: error.detail || "" });
