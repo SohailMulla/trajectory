@@ -342,3 +342,85 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line); ou
   .proj-grid, .cols-2 { grid-template-columns: 1fr; }
   .score-card { grid-template-columns: 1fr; justify-items: start; }
 }
+
+/* ---------- refinement pass: hierarchy, rhythm, states ---------- */
+:root {
+  --radius: 16px;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 24px 48px -32px rgba(0, 0, 0, 0.9);
+}
+
+body { font-size: 14.5px; }
+
+h1 { font-size: 26px; letter-spacing: -0.028em; }
+.topbar h1 { font-size: 25px; }
+.topbar .sub { max-width: 68ch; }
+
+.main { padding: 34px 40px 80px; }
+.topbar { margin-bottom: 28px; align-items: flex-start; }
+
+.card { box-shadow: var(--shadow); }
+.card-head { padding: 15px 22px; }
+.card-head h3 { font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.card-body { padding: 20px 22px; }
+
+/* readiness block */
+.score-card { grid-template-columns: 148px 1fr; gap: 28px; }
+.ring { width: 132px; height: 132px; }
+.ring .value { font-size: 30px; letter-spacing: -0.04em; }
+.ring::after { inset: 10px; }
+.score-card .eyebrow { color: var(--accent); }
+
+/* severity rail on gap cards */
+.gap { position: relative; padding-left: 24px; }
+.gap::before {
+  content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--line);
+}
+.gap.is-critical::before { background: var(--crit); }
+.gap.is-major::before { background: var(--major); }
+.gap.is-minor::before { background: var(--minor); }
+.gap h3 { font-size: 16px; letter-spacing: -0.015em; }
+.gap .kv { grid-template-columns: 96px 1fr; gap: 8px 16px; }
+.gap .kv dt { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10.5px; padding-top: 3px; }
+.gap .proof { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 14px; }
+.gap .proof .eyebrow { color: var(--accent); }
+
+/* plan */
+.week { box-shadow: var(--shadow); }
+.week-head { padding: 16px 20px; }
+.week-head h3 { font-size: 16px; }
+.week-head .wk { font-size: 10.5px; }
+.task { padding: 16px 20px; }
+.task h4 { font-size: 14.5px; }
+.task .detail { font-size: 13px; max-width: 72ch; }
+.task:hover { background: rgba(255, 255, 255, 0.012); }
+.task-side .hrs { color: var(--muted); }
+
+/* projects */
+.proj h3 { font-size: 15.5px; }
+.proj .deliverable .eyebrow { color: var(--accent); }
+
+/* landing hero preview */
+.preview { border-radius: 20px; }
+.preview-body { padding: 20px; gap: 14px; }
+.preview-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; }
+.preview-row .bar { height: 5px; }
+.preview-row .mono { color: var(--dim); }
+
+/* buttons + focus */
+.btn { border-radius: 11px; }
+.btn-primary { box-shadow: 0 8px 24px -12px rgba(216, 168, 94, 0.7); }
+.nav-item { padding: 10px 12px; font-size: 13.5px; }
+.nav-item.active { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* stat strip */
+.stat-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line-soft); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 18px; }
+.stat { background: var(--surface); padding: 16px 18px; }
+.stat .k { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.stat .v { font-size: 20px; letter-spacing: -0.02em; margin-top: 6px; }
+.stat .v small { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+@media (max-width: 980px) {
+  .main { padding: 22px 18px 64px; }
+  .stat-strip { grid-template-columns: repeat(2, 1fr); }
+  .score-card { grid-template-columns: 1fr; }
+}

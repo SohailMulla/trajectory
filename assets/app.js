@@ -221,7 +221,7 @@
       '<div class="ring" style="--value:' + readinessNow() + '"><span class="value">' + readinessNow() + "<span>/100</span></span></div>" +
       "<div><p class=\"eyebrow\">Readiness for " + esc(a.targetRole) + "</p>" +
       '<p style="font-size:15px;margin-top:8px;color:var(--text)">' + esc(a.profile.summary) + "</p>" +
-      '<div class="meta" style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">' +
+      '<div class="meta" style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' +
       '<span class="chip crit">' + critical + " critical</span>" +
       '<span class="chip major">' + a.gaps.filter(function (g) { return g.severity === "major"; }).length + " major</span>" +
       '<span class="chip minor">' + a.gaps.filter(function (g) { return g.severity === "minor"; }).length + " minor</span>" +
@@ -267,7 +267,7 @@
           gaps
             .map(function (g) {
               return (
-                '<article class="gap"><div class="gap-top"><h3>' + esc(g.skill) + '</h3><div style="display:flex;gap:8px;align-items:center">' +
+                '<article class="gap is-' + esc(g.severity) + '"><div class="gap-top"><h3>' + esc(g.skill) + '</h3><div style="display:flex;gap:8px;align-items:center">' +
                 '<span class="chip ' + sevClass(g.severity) + '">' + esc(g.severity) + "</span>" +
                 '<span class="levels">' + levelBar(g.currentLevel) + " <span>L" + g.currentLevel + " → L" + g.targetLevel + "</span></span>" +
                 "</div></div>" +
