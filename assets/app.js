@@ -42,7 +42,7 @@
           analysis: S.analysis,
           plan: S.plan,
           completed: S.completed,
-          doneLog: S.doneLog || [],
+          doneLog: (S.doneLog || []).map(function (d) { return d.title; }),
           planVersion: S.planVersion || 1,
           changes: S.changes,
           report: S.report,
@@ -199,8 +199,10 @@
       var current = gap ? gap.currentLevel : req.targetLevel;
       if (gap) {
         var mine = tasks.filter(function (t) { return t.gap === req.skill; });
-        var done = mine.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
-        var ratio = mine.length ? done / mine.length : 0;
+        var doneCount = mine.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
+        var doneBefore = (S.doneLog || []).filter(function (d) { return d.gap === req.skill; }).length;
+        var totalForGap = mine.length + doneBefore;
+        var ratio = totalForGap ? (doneCount + doneBefore) / totalForGap : 0;
         current = gap.currentLevel + (gap.targetLevel - gap.currentLevel) * ratio;
       }
       earned += weight * Math.min(Math.round(current), req.targetLevel);
@@ -315,6 +317,11 @@
       '<span class="chip">' + totalHours.toFixed(0) + " hours total</span>" +
       '<span class="chip">' + S.completed.length + " done</span>" +
       '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + "</span></div>" +
+      ((S.doneLog && S.doneLog.length)
+        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Already done, kept across re-plans</h3></div><div class="card-body"><ul class="list">' +
+          S.doneLog.map(function (d) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(d.title) + "</strong> " + esc(d.gap) + " · " + esc(d.hours) + "h</span></li>"; }).join("") +
+          "</ul></div></div>"
+        : "") +
       (S.changes && S.changes.length
         ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>What changed in the last re-plan</h3></div><div class="card-body"><ul class="list">' +
           S.changes.map(function (c) { return "<li><span><strong style=\"color:var(--text);font-weight:500\">" + esc(c.what) + "</strong> " + esc(c.why) + "</span></li>"; }).join("") +
@@ -542,7 +549,6 @@
         S.plan = data.plan;
         setStep(2, "done", data.ms);
         S.completed = [];
-        S.completedTitles = [];
         S.doneLog = [];
         S.changes = [];
         S.report = null;
@@ -560,19 +566,9 @@
   }
 
   function toggleTask(id) {
-    var task = allTasks().filter(function (t) { return t.id === id; })[0];
     var at = S.completed.indexOf(id);
-    S.completedTitles = S.completedTitles || [];
-    if (at >= 0) {
-      S.completed.splice(at, 1);
-      if (task) {
-        var ti = S.completedTitles.indexOf(task.title);
-        if (ti >= 0) S.completedTitles.splice(ti, 1);
-      }
-    } else {
-      S.completed.push(id);
-      if (task && S.completedTitles.indexOf(task.title) < 0) S.completedTitles.push(task.title);
-    }
+    if (at >= 0) S.completed.splice(at, 1);
+    else S.completed.push(id);
     render();
   }
 
@@ -604,11 +600,9 @@
       button.innerHTML = '<span class="spinner"></span> Re-planning';
     }
     S.doneLog = S.doneLog || [];
-    S.completedTitles = S.completedTitles || [];
     allTasks().forEach(function (t) {
-      if (S.completed.indexOf(t.id) >= 0) {
-        if (S.doneLog.indexOf(t.title) < 0) S.doneLog.push(t.title);
-        if (S.completedTitles.indexOf(t.title) < 0) S.completedTitles.push(t.title);
+      if (S.completed.indexOf(t.id) >= 0 && !S.doneLog.some(function (d) { return d.title === t.title; })) {
+        S.doneLog.push({ title: t.title, gap: t.gap, hours: t.hours });
       }
     });
     S.planVersion = (S.planVersion || 1) + 1;
@@ -623,10 +617,7 @@
     })
       .then(function (data) {
         S.plan = data.plan;
-        var titles = S.completedTitles || [];
-        S.completed = data.plan.weeks.reduce(function (a, w) {
-          return a.concat(w.tasks.filter(function (t) { return titles.indexOf(t.title) >= 0; }).map(function (t) { return t.id; }));
-        }, []);
+        S.completed = [];
         S.changes = data.changes || [];
         S.intake.hoursPerWeek = hours ? Number(hours.value) || S.intake.hoursPerWeek : S.intake.hoursPerWeek;
         render();
@@ -683,7 +674,7 @@
       button.disabled = true;
       button.innerHTML = '<span class="spinner"></span> Writing';
     }
-    post("/api/report", { intake: S.intake, analysis: S.analysis, plan: S.plan, completed: S.completed, doneLog: S.doneLog || [] })
+    post("/api/report", { intake: S.intake, analysis: S.analysis, plan: S.plan, completed: S.completed, doneLog: (S.doneLog || []).map(function (d) { return d.title; }) })
       .then(function (data) {
         S.report = data;
         render();
