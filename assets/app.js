@@ -474,18 +474,6 @@
       S.view = hasPlan() ? "overview" : S.analysis ? "gaps" : "intake";
       S.interrupted = true;
     }
-    if (S.interrupted) {
-      var banner = document.getElementById("interrupt-banner");
-      if (!banner) {
-        banner = document.createElement("div");
-        banner.id = "interrupt-banner";
-        banner.className = "error";
-        banner.style.margin = "0 0 16px";
-        banner.innerHTML = "<p>The last run was interrupted, so this is the result from before it. Your material is still here.</p>" +
-          '<button class="btn btn-sm" data-action="analyze" style="margin-top:10px">Run it again</button>';
-        main.prepend(banner);
-      }
-    }
     if (S.view === "intake") main.innerHTML = viewIntake();
     else if (S.view === "run") main.innerHTML = viewRun();
     else if (S.view === "overview") main.innerHTML = viewOverview();
@@ -494,6 +482,15 @@
     else if (S.view === "practice") main.innerHTML = viewPractice();
     else if (S.view === "coach") main.innerHTML = viewCoach();
     else if (S.view === "report") main.innerHTML = viewReport();
+    if (S.interrupted) {
+      var banner = document.createElement("div");
+      banner.id = "interrupt-banner";
+      banner.className = "error";
+      banner.style.margin = "0 0 16px";
+      banner.innerHTML = "<p>The last run was interrupted, so this is the result from before it. Your material is still here.</p>" +
+        '<button class="btn btn-sm" data-action="analyze" style="margin-top:10px">Run it again</button>';
+      main.prepend(banner);
+    }
     save();
   }
 
@@ -552,6 +549,7 @@
     }
     S.view = "run";
     S.busy = true;
+    S.interrupted = false;
     render();
 
     post("/api/analyze", { stage: "parse", intake: S.intake })
