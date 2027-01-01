@@ -42,7 +42,7 @@
           analysis: S.analysis,
           plan: S.plan,
           completed: S.completed,
-          doneLog: (S.doneLog || []).map(function (d) { return d.title; }),
+          doneLog: S.doneLog || [],
           planVersion: S.planVersion || 1,
           changes: S.changes,
           report: S.report,
