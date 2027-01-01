@@ -486,7 +486,7 @@
         };
         setStep(1, "done", data.ms);
         setStep(2, "active");
-        return post("/api/analyze", { stage: "plan", intake: S.intake, analysis: { requirements: data.requirements, gaps: data.gaps } });
+        return post("/api/analyze", { stage: "plan", intake: S.intake, profile: S.profile, analysis: { requirements: data.requirements, gaps: data.gaps } });
       })
       .then(function (data) {
         S.plan = data.plan;

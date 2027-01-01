@@ -95,7 +95,8 @@ module.exports = async function handler(req, res) {
 
     if (stage === "plan") {
       const gaps = validateGaps(body.analysis);
-      const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek);
+      const profile = body.profile ? validateProfile(body.profile) : null;
+      const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek, profile);
       const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 1600 });
       plan.weeks.forEach((w) => {
         if (!w.focusGaps || !w.focusGaps.length) {
