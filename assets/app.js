@@ -117,10 +117,10 @@
       return;
     }
     var done = S.completed.length;
-    var total = S.plan ? S.plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0) : 0;
+    var total = allTasks().length;
     el.innerHTML =
       "<strong style=\"color:var(--text);font-weight:600\">" + esc(S.analysis.targetRole) + "</strong><br />" +
-      "Readiness " + S.analysis.readiness + "/100 · " + done + " of " + total + " tasks done";
+      "Readiness " + readinessNow() + "/100 · " + done + " of " + total + " tasks done";
   }
 
   function viewIntake() {
@@ -181,9 +181,15 @@
 
   function weightOf(importance) { return importance === "core" ? 3 : importance === "important" ? 2 : 1; }
 
+  function hasPlan() { return !!(S.plan && S.plan.weeks && S.plan.weeks.length); }
+
+  function allTasks() {
+    return hasPlan() ? S.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks || []); }, []) : [];
+  }
+
   function readinessNow() {
     if (!S.analysis) return 0;
-    var tasks = S.plan ? S.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks); }, []) : [];
+    var tasks = allTasks();
     var total = 0;
     var earned = 0;
     S.analysis.requirements.forEach(function (req) {
@@ -206,15 +212,16 @@
     var a = S.analysis;
     var plan = S.plan;
     var done = S.completed.length;
-    var total = plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0);
+    var total = allTasks().length;
     var critical = a.gaps.filter(function (g) { return g.severity === "critical"; }).length;
-    var nextTasks = plan.weeks
-      .flatMap(function (w) { return w.tasks.map(function (t) { return { t: t, w: w }; }); })
+    var nextTasks = allTasks()
+      .map(function (t) { return { t: t, w: { week: (t.id || "").replace(/^v[0-9]+-/, "").replace(/^w([0-9]+)-.*$/, "$1") } }; })
       .filter(function (x) { return S.completed.indexOf(x.t.id) < 0; })
       .slice(0, 3);
     return (
       '<div class="topbar"><div><h1>' + esc(a.targetRole) + "</h1>" +
-      '<p class="sub">' + esc(a.fitNote || a.profile.headline) + "</p></div>" +
+      '<p class="sub">' + esc(a.fitNote || a.profile.headline) + "</p>" +
+      (a.rubricNote ? '<p class="dim" style="font-size:12.5px;margin-top:6px">' + esc(a.rubricNote) + "</p>" : "") + "</div>" +
       '<div class="topbar-actions"><button class="btn btn-sm" data-action="nav" data-view="plan">Open plan</button>' +
       '<button class="btn btn-sm" data-action="nav" data-view="report">Report</button></div></div>' +
       '<div class="card card-pad" style="margin-bottom:16px"><div class="score-card">' +
@@ -297,6 +304,7 @@
   }
 
   function viewPlan() {
+    if (!hasPlan()) return emptyPlan();
     var plan = S.plan;
     var totalHours = plan.weeks.reduce(function (n, w) { return n + w.tasks.reduce(function (m, t) { return m + t.hours; }, 0); }, 0);
     return (
@@ -346,6 +354,7 @@
   }
 
   function viewPractice() {
+    if (!hasPlan()) return emptyPlan();
     var plan = S.plan;
     return (
       '<div class="topbar"><div><h1>Practice</h1><p class="sub">Projects at your level. Each one closes named gaps and ends in a deliverable you can link in an application.</p></div></div>' +
@@ -368,11 +377,8 @@
   }
 
   function viewCoach() {
-    var open = S.plan
-      ? S.plan.weeks
-          .flatMap(function (w) { return w.tasks; })
-          .filter(function (t) { return S.completed.indexOf(t.id) < 0; })
-      : [];
+    if (!hasPlan()) return emptyPlan();
+    var open = allTasks().filter(function (t) { return S.completed.indexOf(t.id) < 0; });
     return (
       '<div class="topbar"><div><h1>Coach</h1><p class="sub">Say where you are stuck. The coach diagnoses the blocker before prescribing anything.</p></div></div>' +
       '<div class="coach-grid">' +
@@ -406,7 +412,14 @@
     );
   }
 
+  function emptyPlan() {
+    return '<div class="topbar"><div><h1>Plan</h1><p class="sub">The plan pass has not completed yet.</p></div></div>' +
+      '<div class="card card-pad"><p class="muted">Your profile and gaps are saved. Run the plan pass again to get the week-by-week work.</p>' +
+      '<div style="margin-top:14px"><button class="btn btn-primary" data-action="resume">Build the plan</button></div></div>';
+  }
+
   function viewReport() {
+    if (!hasPlan()) return emptyPlan();
     var r = S.report;
     return (
       '<div class="topbar"><div><h1>Progress report</h1><p class="sub">Written from what you actually completed. This is the paragraph you can send a mentor, or paste into an application.</p></div>' +
@@ -477,13 +490,20 @@
     }
   }
 
+  function resumeRun() {
+    if (!S.analysis) { runAnalysis(); return; }
+    if (!hasPlan()) { runPlanStage(); return; }
+    S.view = "overview";
+    render();
+  }
+
   function showRunError(message) {
     var box = document.getElementById("run-error");
     if (!box) return;
     box.className = "error";
     box.innerHTML = "<p>" + esc(message) + "</p>" +
       '<p class="dim" style="font-size:12.5px;margin-top:6px">The model stalled on that pass. Nothing was lost - your material is still here.</p>' +
-      '<button class="btn btn-sm" data-action="analyze" style="margin-top:10px">Try again</button>';
+      '<button class="btn btn-sm" data-action="resume" style="margin-top:10px">Try again</button>';
   }
 
   function runAnalysis() {
@@ -511,7 +531,8 @@
           strengths: data.strengths,
           fitNote: data.fitNote,
           readiness: data.readiness,
-          targetRole: ROLE_LABELS[S.intake.targetRole] || data.rubric.label
+          rubricNote: data.rubric && data.rubric.note ? data.rubric.note : "",
+          targetRole: ROLE_LABELS[S.intake.targetRole] || (data.rubric && data.rubric.label) || S.intake.targetRole
         };
         setStep(1, "done", data.ms);
         setStep(2, "active");
@@ -521,6 +542,8 @@
         S.plan = data.plan;
         setStep(2, "done", data.ms);
         S.completed = [];
+        S.completedTitles = [];
+        S.doneLog = [];
         S.changes = [];
         S.report = null;
         S.view = "overview";
@@ -537,10 +560,39 @@
   }
 
   function toggleTask(id) {
+    var task = allTasks().filter(function (t) { return t.id === id; })[0];
     var at = S.completed.indexOf(id);
-    if (at >= 0) S.completed.splice(at, 1);
-    else S.completed.push(id);
+    S.completedTitles = S.completedTitles || [];
+    if (at >= 0) {
+      S.completed.splice(at, 1);
+      if (task) {
+        var ti = S.completedTitles.indexOf(task.title);
+        if (ti >= 0) S.completedTitles.splice(ti, 1);
+      }
+    } else {
+      S.completed.push(id);
+      if (task && S.completedTitles.indexOf(task.title) < 0) S.completedTitles.push(task.title);
+    }
     render();
+  }
+
+  function runPlanStage() {
+    S.view = "run";
+    render();
+    setStep(0, "done");
+    setStep(1, "done");
+    setStep(2, "active");
+    post("/api/analyze", { stage: "plan", intake: S.intake, profile: S.profile, analysis: { requirements: S.analysis.requirements, gaps: S.analysis.gaps } })
+      .then(function (data) {
+        S.plan = data.plan;
+        setStep(2, "done", data.ms);
+        S.view = "overview";
+        render();
+        toast("Plan ready: " + data.plan.weeks.length + " weeks.");
+      })
+      .catch(function (error) {
+        showRunError(error.message || "Something went wrong.");
+      });
   }
 
   function replan() {
@@ -552,8 +604,12 @@
       button.innerHTML = '<span class="spinner"></span> Re-planning';
     }
     S.doneLog = S.doneLog || [];
-    (S.plan ? S.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks); }, []) : []).forEach(function (t) {
-      if (S.completed.indexOf(t.id) >= 0 && S.doneLog.indexOf(t.title) < 0) S.doneLog.push(t.title);
+    S.completedTitles = S.completedTitles || [];
+    allTasks().forEach(function (t) {
+      if (S.completed.indexOf(t.id) >= 0) {
+        if (S.doneLog.indexOf(t.title) < 0) S.doneLog.push(t.title);
+        if (S.completedTitles.indexOf(t.title) < 0) S.completedTitles.push(t.title);
+      }
     });
     S.planVersion = (S.planVersion || 1) + 1;
     post("/api/adapt", {
@@ -567,8 +623,10 @@
     })
       .then(function (data) {
         S.plan = data.plan;
-        var liveIds = data.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks.map(function (t) { return t.id; })); }, []);
-        S.completed = S.completed.filter(function (id) { return liveIds.indexOf(id) >= 0; });
+        var titles = S.completedTitles || [];
+        S.completed = data.plan.weeks.reduce(function (a, w) {
+          return a.concat(w.tasks.filter(function (t) { return titles.indexOf(t.title) >= 0; }).map(function (t) { return t.id; }));
+        }, []);
         S.changes = data.changes || [];
         S.intake.hoursPerWeek = hours ? Number(hours.value) || S.intake.hoursPerWeek : S.intake.hoursPerWeek;
         render();
@@ -661,6 +719,8 @@
       render();
     } else if (action === "sample") {
       loadSample();
+    } else if (action === "resume") {
+      resumeRun();
     } else if (action === "analyze") {
       runAnalysis();
     } else if (action === "toggle") {

@@ -336,7 +336,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line); ou
   .grid-3 { grid-template-columns: 1fr; }
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line-soft); }
-  .nav { grid-auto-flow: column; overflow-x: auto; }
+  .nav { grid-auto-flow: column; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; scroll-snap-type: x proximity; }
+  .nav::-webkit-scrollbar { height: 4px; }
+  .nav::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+  .nav-item { scroll-snap-align: start; white-space: nowrap; }
+  .sidebar-foot { order: 3; }
+  .sidebar { gap: 14px; }
   .main { padding: 20px 18px 56px; }
   .intake-grid { grid-template-columns: 1fr; }
   .proj-grid, .cols-2 { grid-template-columns: 1fr; }

@@ -1,8 +1,11 @@
 const { generateJson, LlmError } = require("../lib/llm");
-const { profilePrompt, gapsPrompt, planPrompt } = require("../lib/prompts");
-const { validateProfile, validateGaps, validateAssessments, validatePlan } = require("../lib/validate");
+const { profilePrompt, gapsPrompt, weekPrompt, projectsPrompt } = require("../lib/prompts");
+const { validateProfile, validateGaps, validateAssessments, validateWeek, validateProjects } = require("../lib/validate");
 const { rubricFor, RUBRICS } = require("../lib/rubrics");
 const { readinessFor } = require("../lib/score");
+const { guard } = require("../lib/guard");
+
+const rank = { critical: 0, major: 1, minor: 2, core: 3, important: 2, nice: 1 };
 
 function friendly(message) {
   const m = String(message || "");
@@ -11,6 +14,8 @@ function friendly(message) {
   if (/rejected the API key/i.test(m)) return "The AI provider rejected the server key. This is a configuration problem, not your material.";
   if (/JSON|Unexpected token|Unterminated/i.test(m)) return "The model's answer came back malformed and could not be read. Try again.";
   if (/AI step failed/i.test(m)) return "The model did not finish that pass. Try again.";
+  if (/must be (an array|a non-empty string|a number)/i.test(m)) return "That pass came back incomplete. Try again.";
+  if (/did not line up with the role/i.test(m)) return "The scoring pass did not line up with the role requirements. Try again - it usually settles on the second run.";
   return m;
 }
 
@@ -46,6 +51,7 @@ module.exports = async function handler(req, res) {
     res.status(405).json({ error: "Use POST." });
     return;
   }
+  if (!guard(req, res)) return;
   const started = Date.now();
   try {
     const body = await readBody(req);
@@ -69,10 +75,39 @@ module.exports = async function handler(req, res) {
       const base = rubric.requirements.length ? rubric : { label: rubric.label, note: rubric.note, requirements: RUBRICS.fullstack.requirements };
       const { system, user } = gapsPrompt(intake, profile, base);
       const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 1200 });
-      const rank = { core: 3, important: 2, nice: 1 };
+      const norm = (value) => String(value || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9+ ]/g, " ").replace(/\s+/g, " ").trim();
+      const ALIASES = {
+        testing: ["test", "tests", "unit testing", "integration testing", "vitest", "jest", "testing library"],
+        typescript: ["ts", "typed javascript", "type safety", "typescript in production"],
+        accessibility: ["a11y", "aria", "semantics", "semantic html", "screen reader"],
+        performance: ["web performance", "core web vitals", "lighthouse", "bundle size", "profiling"],
+        "git workflow": ["git", "code review", "pull requests", "prs", "version control"],
+        deployment: ["ci", "ci cd", "pipelines", "github actions", "continuous integration"],
+        css: ["styling", "layout", "design system", "responsive design", "tailwind"],
+        "api integration": ["data fetching", "rest", "http", "api design"],
+        sql: ["postgres", "database queries", "relational databases"],
+        cloud: ["aws", "gcp", "azure", "devops", "infrastructure"]
+      };
+      const keyOf = (value) => {
+        const n = norm(value);
+        for (const key of Object.keys(ALIASES)) {
+          if (n.indexOf(norm(key)) >= 0) return norm(key);
+          if (ALIASES[key].some((alias) => n.indexOf(norm(alias)) >= 0)) return norm(key);
+        }
+        return n;
+      };
+      const assessed = new Map();
+      for (const a of result.assessments) {
+        const key = keyOf(a.skill);
+        if (key && !assessed.has(key)) assessed.set(key, a);
+      }
+      const matched = base.requirements.map((req) => ({ req, found: assessed.get(keyOf(req.skill)) || null }));
+      const unmatchedCore = matched.filter((m) => !m.found && m.req.importance === "core").length;
+      if (unmatchedCore >= 2 || matched.filter((m) => !m.found).length > Math.ceil(base.requirements.length * 0.5)) {
+        throw new LlmError("The scoring pass did not line up with the role requirements. Try again.", 502, "unmatched requirements");
+      }
       const gaps = [];
-      for (const req of base.requirements) {
-        const found = result.assessments.find((a) => a.skill.toLowerCase().trim() === req.skill.toLowerCase().trim());
+      for (const { req, found } of matched) {
         if (found && found.currentLevel >= req.targetLevel) continue;
         if (!found) {
           gaps.push({
@@ -81,9 +116,9 @@ module.exports = async function handler(req, res) {
             targetLevel: req.targetLevel,
             severity: req.importance === "core" ? "critical" : req.importance === "important" ? "major" : "minor",
             evidenceKind: "missing",
-            evidence: "The scorer returned no assessment for this requirement, so it cannot be credited.",
+            evidence: "This run did not assess this requirement, so nothing is credited for it yet.",
             why: req.why,
-            proofTask: "Produce one artifact that demonstrates " + req.skill + " and link it from a project."
+            proofTask: "One small, checkable piece of work that shows " + req.skill + ", linked from a repository or a live page."
           });
           continue;
         }
@@ -120,13 +155,47 @@ module.exports = async function handler(req, res) {
       const gaps = validateGaps(body.analysis);
       const profile = body.profile ? validateProfile(body.profile) : null;
       const weeks = Math.max(2, Math.min(6, parseInt(String(intake.timeline || "4").replace(/[^0-9]/g, ""), 10) || 4));
-      const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek, profile, weeks);
-      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 2600 });
-      plan.weeks.forEach((w) => {
-        if (!w.focusGaps || !w.focusGaps.length) {
-          w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
-        }
-      });
+      const perWeek = Math.max(2, Math.round(intake.hoursPerWeek / 3));
+
+      const weekJobs = [];
+      for (let i = 1; i <= weeks; i++) {
+        const p = weekPrompt(intake, gaps.gaps, perWeek, i, weeks);
+        weekJobs.push(generateJson("plan-week", p.system, p.user, validateWeek, { temperature: 0.4, maxTokens: 900 }).catch(() => null));
+      }
+      const proj = projectsPrompt(intake, gaps.gaps, profile);
+      const projectsJob = generateJson("plan-projects", proj.system, proj.user, validateProjects, { temperature: 0.4, maxTokens: 800 }).catch(() => null);
+
+      const [weekResults, projects] = await Promise.all([Promise.all(weekJobs), projectsJob]);
+
+      const ranked = gaps.gaps.slice().sort((a, b) => (rank[a.severity] || 0) - (rank[b.severity] || 0));
+      const fallbackWeek = (index) => {
+        const skill = ranked.length ? ranked[index % ranked.length].skill : "the core requirement";
+        return {
+          theme: "Work on " + skill,
+          tasks: [
+            { id: "", title: "Read the core material for " + skill, type: "learn", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Work through the official documentation and write down three things you did not know." },
+            { id: "", title: "Build one small piece using " + skill, type: "build", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Keep it under a day of work and make it run end to end." },
+            { id: "", title: "Publish the evidence for " + skill, type: "prove", hours: Math.max(1, Math.round(perWeek / 3)), gap: skill, detail: "Push it to a repo with a README a reviewer can follow." }
+          ]
+        };
+      };
+
+      const assembled = [];
+      for (let i = 0; i < weeks; i++) {
+        const week = weekResults[i] || fallbackWeek(i);
+        assembled.push({
+          week: i + 1,
+          theme: week.theme,
+          focusGaps: Array.from(new Set(week.tasks.map((t) => t.gap))).slice(0, 4),
+          tasks: week.tasks.map((t, ti) => Object.assign({}, t, { id: "w" + (i + 1) + "-t" + (ti + 1) }))
+        });
+      }
+      const plan = {
+        objective: "Close the " + gaps.gaps.length + " gaps between this profile and a " + (intake.targetRole || "target") + " role, ending in evidence a reviewer can open.",
+        weeks: assembled,
+        projects: projects || [],
+        rationale: "Weeks run from the most severe gap to the least, and every task ends in something a hiring manager can check rather than a course finished."
+      };
       res.status(200).json({ stage, plan, ms: Date.now() - started });
       return;
     }

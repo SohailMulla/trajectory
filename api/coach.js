@@ -1,3 +1,4 @@
+const { guard } = require("../lib/guard");
 const { generateJson, LlmError } = require("../lib/llm");
 const { coachPrompt } = require("../lib/prompts");
 const { validateCoach } = require("../lib/validate");
@@ -14,6 +15,7 @@ async function readBody(req) {
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") { res.status(405).json({ error: "Use POST." }); return; }
+  if (!guard(req, res)) return;
   try {
     const body = await readBody(req);
     const message = String(body.message || "").trim();
