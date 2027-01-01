@@ -2,6 +2,7 @@
 const { gapsPrompt } = require("../lib/prompts");
 const { rubricFor } = require("../lib/rubrics");
 const { mockFor } = require("../lib/mock");
+const { validateAssessments } = require("../lib/validate");
 
 async function readBody(req) {
   if (req.body && typeof req.body === "object") return req.body;
@@ -24,7 +25,8 @@ module.exports = async function handler(req, res) {
   let messages;
   if (task === "gaps") {
     const intake = { targetRole: "frontend", goal: "frontend job", hoursPerWeek: 12, timeline: "4 weeks" };
-    const p = gapsPrompt(intake, mockFor("parse"), rubricFor("frontend"));
+    const profile = body.profile || mockFor("parse");
+    const p = gapsPrompt(intake, profile, rubricFor(body.role || "frontend"));
     messages = [{ role: "system", content: p.system }, { role: "user", content: p.user }];
   } else {
     messages = [{ role: "system", content: "Return JSON only." }, { role: "user", content: 'Return {"ok":true}' }];
@@ -45,7 +47,17 @@ module.exports = async function handler(req, res) {
     let parsed = null;
     try { parsed = JSON.parse(raw); } catch (e) {}
     const content = parsed && parsed.choices && parsed.choices[0] && parsed.choices[0].message ? parsed.choices[0].message.content : null;
-    res.status(200).json({ model, task, status: r.status, ms, bytes: raw.length, contentBytes: content ? content.length : 0, head: content ? content.slice(0, 120) : raw.slice(0, 200) });
+    let validation = null;
+    if (content && task === "gaps") {
+      try {
+        const parsedContent = JSON.parse(content.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim());
+        const v = validateAssessments(parsedContent);
+        validation = { ok: true, count: v.assessments.length, first: v.assessments[0] && v.assessments[0].skill };
+      } catch (e) {
+        validation = { ok: false, error: String(e && e.message).slice(0, 200) };
+      }
+    }
+    res.status(200).json({ model, task, status: r.status, ms, bytes: raw.length, contentBytes: content ? content.length : 0, validation, head: content ? content.slice(0, 120) : raw.slice(0, 300) });
   } catch (error) {
     res.status(200).json({ model, task, ms: Date.now() - started, error: String(error && error.message) });
   } finally {
