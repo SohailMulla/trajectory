@@ -11,8 +11,8 @@ Built for the Product Space Agentic AI Hackathon, January 2027.
 Three model passes, each a separate request so the UI can show real progress:
 
 1. **Read** (`/api/analyze`, `stage=parse`) - extracts 6-14 skills, each with a level from 0 to 4 and a quote from your own material, plus the strongest proof and the most important risk in it.
-2. **Compare** (`stage=gaps`) - maps the profile onto a weighted role rubric (frontend, backend, cloud, full-stack, data, AI, mobile, or a custom title the model derives itself). Every gap carries severity, the evidence it relied on or its absence, why it matters, and the smallest artifact that would prove the skill.
-3. **Plan** (`stage=plan`) - four weeks of tasks sized to your available hours, matched to your current level, each tagged with the gap it closes and a free resource where one helps.
+2. **Compare** (`stage=gaps`) - scores the profile against a weighted role rubric (frontend, backend, cloud, full-stack, data, AI, mobile, or a custom title scored against a full-stack baseline). Skill names are matched with normalisation and aliases; if the scoring pass does not line up with the rubric, the stage fails loudly instead of crediting or zeroing requirements. Every gap carries severity, the evidence it relied on or its absence, why it matters, and the smallest artifact that would prove the skill.
+3. **Plan** (`stage=plan`) - one parallel model call per week (2 to 6 weeks, taken from your timeline) plus one for the practice projects, so no single call is large enough to time out. Each task is sized to your available hours, tagged with the gap it closes, and at most one task a week carries a free resource.
 
 Then, after real progress:
 
@@ -67,6 +67,8 @@ Environment variables (set in the Vercel project, never in the repo):
 ## Known limits
 
 - State lives in `localStorage`, so a profile does not follow you across devices. A database is the next step, not a hidden one.
+- Model latency varies a lot: the same full analysis has taken 34s to 109s across runs. The app shows per-stage timings and retries the failed stage rather than the whole run.
+- Endpoints are same-origin only and rate limited per IP (25 requests a minute); there is no user account system yet.
 - The rubric is curated for seven common roles. A custom title is derived by the model on the fly, so its requirements are less stable than the curated ones.
 - Resources are links the model proposes; they are checked for being real documentation, not fetched and verified at run time.
 - No evaluation harness yet for the gap analysis itself. The honest test is: does a mentor reading the report disagree with it.
