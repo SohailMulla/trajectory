@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trajectory - the skill-gap agent for people who are almost ready</title>
+<meta name="description" content="Trajectory reads your resume, compares it with what your target role actually asks for, and builds a week-by-week plan that ends in proof a hiring manager can check." />
+<link rel="stylesheet" href="/assets/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d8a85e'/%3E%3Cpath d='M9 22 L16 9 L23 22' stroke='%2317130b' stroke-width='3' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="wrap">
+  <header class="landing-nav">
+    <div class="brand"><span class="brand-mark">T</span> Trajectory</div>
+    <a class="btn btn-sm" href="/app.html">Open the agent</a>
+  </header>
+
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">Skill-gap agent</p>
+        <h1>You are closer than the job ads make you feel.</h1>
+        <p class="lede">Trajectory reads your resume, projects and certificates, compares them with what your target role actually asks for, and builds a week-by-week plan that ends in proof a hiring manager can check.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/app.html">Analyse my profile</a>
+          <a class="btn" href="/app.html?sample=1">Run the example profile</a>
+        </div>
+        <p class="hero-note">Every gap cites your own material, or says plainly that the evidence is missing.</p>
+      </div>
+      <div class="preview" aria-hidden="true">
+        <div class="preview-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">trajectory / frontend engineer</span></div>
+        <div class="preview-body">
+          <div class="preview-row"><span class="chip major">readiness</span><div class="bar"><span style="width:64%"></span></div><span class="mono">64</span></div>
+          <div class="preview-row"><span class="chip crit">critical</span><span style="flex:1">Testing (unit and integration)</span><span class="mono">0 → 2</span></div>
+          <div class="preview-row"><span class="chip major">major</span><span style="flex:1">TypeScript in production</span><span class="mono">2 → 3</span></div>
+          <div class="preview-row"><span class="chip major">major</span><span style="flex:1">Accessibility and semantics</span><span class="mono">0 → 2</span></div>
+          <div class="preview-row"><span class="chip ok">proof</span><span style="flex:1">CI green on FoneZone</span><span class="mono">w1</span></div>
+          <div class="preview-row"><span class="chip minor">minor</span><span style="flex:1">Git workflow and review</span><span class="mono">1 → 2</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>How the agent works</h2>
+      <p class="muted" style="max-width:44ch">Four steps, each one producing something you can act on today. Nothing is guessed: the model reads your material and cites it.</p>
+    </div>
+    <div class="grid-4">
+      <article class="feature"><span class="num">01</span><h3>Read the evidence</h3><p>Resume, project list, certificates. Each skill gets a level and a quote from your own material.</p></article>
+      <article class="feature"><span class="num">02</span><h3>Compare to the role</h3><p>A weighted rubric for the job you want, so a gap is a distance, not an opinion. Readiness is scored from it.</p></article>
+      <article class="feature"><span class="num">03</span><h3>Plan the proof</h3><p>Objectives become weekly tasks at your level, each tied to a gap and ending in an artifact: a test suite, a pipeline, a pull request.</p></article>
+      <article class="feature"><span class="num">04</span><h3>Adapt and unblock</h3><p>Tick work off and the plan re-plans around what actually happened. Stuck? The coach diagnoses the blocker and gives the next 60 minutes.</p></article>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><h2>Why it is not another course list</h2></div>
+    <div class="grid-3">
+      <article class="feature"><h3>Evidence or nothing</h3><p>Each gap points at the line in your material that supports it, or states what is absent. You can argue with it, which is the point.</p></article>
+      <article class="feature"><h3>A number you can move</h3><p>Readiness is computed from the rubric weights and your levels, not written by the model. Finish tasks and watch it change.</p></article>
+      <article class="feature"><h3>Proof, not completion</h3><p>Every gap ends in something a reviewer can open: a deployed endpoint, a test file, a review thread. That is what an application needs.</p></article>
+    </div>
+  </section>
+
+  <footer class="landing-foot">
+    <span>Built by Sohail Mulla for the Product Space Agentic AI Hackathon, January 2027.</span>
+    <span class="mono">Trajectory v1</span>
+  </footer>
+</div>
+</body>
+</html>

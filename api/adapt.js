@@ -1,0 +1,34 @@
+const { generateJson, LlmError } = require("../lib/llm");
+const { adaptPrompt } = require("../lib/prompts");
+const { validateAdapt } = require("../lib/validate");
+
+async function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (c) => { data += c; if (data.length > 1_000_000) reject(new Error("Request too large")); });
+    req.on("end", () => { try { resolve(JSON.parse(data || "{}")); } catch (e) { reject(new Error("Invalid JSON body")); } });
+    req.on("error", reject);
+  });
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "POST") { res.status(405).json({ error: "Use POST." }); return; }
+  try {
+    const body = await readBody(req);
+    const intake = body.intake || {};
+    const hours = Number(body.hoursPerWeek || intake.hoursPerWeek) || 10;
+    const { system, user } = adaptPrompt(
+      { targetRole: String(intake.targetRole || ""), goal: String(intake.goal || ""), timeline: String(intake.timeline || "4 weeks") },
+      body.analysis,
+      body.plan,
+      Array.isArray(body.completed) ? body.completed : [],
+      String(body.note || ""),
+      Math.max(2, Math.min(40, Math.round(hours)))
+    );
+    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 3200 });
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(error instanceof LlmError ? error.status : 500).json({ error: error.message || "Something went wrong.", detail: error.detail || "" });
+  }
+};

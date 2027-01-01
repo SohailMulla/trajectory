@@ -1,0 +1,649 @@
+(function () {
+  "use strict";
+
+  var KEY = "trajectory.v2";
+  var S = {
+    intake: { targetRole: "frontend", goal: "", hoursPerWeek: 10, timeline: "4 weeks", profileText: "" },
+    profile: null,
+    analysis: null,
+    plan: null,
+    completed: [],
+    changes: [],
+    report: null,
+    view: "intake",
+    busy: false
+  };
+
+  var ROLE_LABELS = {
+    frontend: "Frontend Engineer",
+    backend: "Backend Engineer",
+    cloud: "Cloud / DevOps Engineer",
+    fullstack: "Full-stack Developer",
+    data: "Data Analyst",
+    ai: "AI / ML Engineer",
+    mobile: "Mobile Developer"
+  };
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          intake: S.intake,
+          profile: S.profile,
+          analysis: S.analysis,
+          plan: S.plan,
+          completed: S.completed,
+          changes: S.changes,
+          report: S.report,
+          view: S.view
+        })
+      );
+    } catch (e) {}
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      Object.keys(data).forEach(function (k) {
+        if (data[k] != null) S[k] = data[k];
+      });
+    } catch (e) {}
+  }
+
+  function post(path, body) {
+    return fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ")");
+        return data;
+      });
+    });
+  }
+
+  function levelBar(level, target) {
+    var out = '<span class="level-bar" aria-hidden="true">';
+    for (var i = 1; i <= 4; i++) out += '<i class="' + (i <= level ? "on" : "") + '"></i>';
+    out += "</span>";
+    return out;
+  }
+
+  function sevClass(sev) {
+    return sev === "critical" ? "crit" : sev === "major" ? "major" : "minor";
+  }
+
+  function navItems() {
+    var ready = Boolean(S.analysis);
+    var items = [
+      { id: "intake", label: S.analysis ? "Profile" : "Add your material" },
+      { id: "overview", label: "Overview", need: true },
+      { id: "gaps", label: "Gaps", need: true, count: S.analysis ? S.analysis.gaps.length : 0 },
+      { id: "plan", label: "Plan", need: true, count: S.plan ? S.plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0) : 0 },
+      { id: "practice", label: "Practice", need: true },
+      { id: "coach", label: "Coach", need: true },
+      { id: "report", label: "Progress report", need: true }
+    ];
+    return items.map(function (item) {
+      var disabled = item.need && !ready;
+      return (
+        '<button class="nav-item ' + (S.view === item.id ? "active" : "") + '" data-action="nav" data-view="' + item.id + '"' + (disabled ? " disabled" : "") + ">" +
+        "<span>" + item.label + "</span>" +
+        (item.count ? '<span class="count">' + item.count + "</span>" : "") +
+        "</button>"
+      );
+    }).join("");
+  }
+
+  function sidebarStatus() {
+    var el = document.getElementById("sidebar-status");
+    if (!el) return;
+    if (!S.analysis) {
+      el.textContent = "No analysis yet. Add your material to start.";
+      return;
+    }
+    var done = S.completed.length;
+    var total = S.plan ? S.plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0) : 0;
+    el.innerHTML =
+      "<strong style=\"color:var(--text);font-weight:600\">" + esc(S.analysis.targetRole) + "</strong><br />" +
+      "Readiness " + S.analysis.readiness + "/100 · " + done + " of " + total + " tasks done";
+  }
+
+  function viewIntake() {
+    var roleOptions = Object.keys(ROLE_LABELS)
+      .map(function (key) {
+        return '<option value="' + key + '"' + (S.intake.targetRole === key ? " selected" : "") + ">" + esc(ROLE_LABELS[key]) + "</option>";
+      })
+      .join("");
+    return (
+      '<div class="topbar"><div><h1>Add your material</h1>' +
+      '<p class="sub">Paste your resume, project list and certificates. The agent reads what is actually there, then measures the distance to the role you want.</p></div>' +
+      '<div class="topbar-actions"><button class="btn btn-sm" data-action="sample">Load example profile</button></div></div>' +
+      '<div class="intake-grid">' +
+      '<div class="card card-pad">' +
+      '<div class="field"><label for="profileText">Resume, projects, certificates</label>' +
+      '<textarea id="profileText" placeholder="Paste your resume text, then add a line per project: what it does, who uses it, and what you verified.">' + esc(S.intake.profileText) + "</textarea>" +
+      '<span class="hint">Text only. Nothing leaves this app except the request to the model.</span></div>' +
+      '<div class="row-2">' +
+      '<div class="field"><label for="targetRole">Target role</label><select id="targetRole">' + roleOptions + "</select></div>" +
+      '<div class="field"><label for="hoursPerWeek">Hours per week</label><input id="hoursPerWeek" type="number" min="2" max="40" value="' + esc(S.intake.hoursPerWeek) + '" /></div>' +
+      "</div>" +
+      '<div class="field"><label for="goal">Career goal</label><input id="goal" type="text" placeholder="e.g. a frontend job in Mumbai or Japan after graduating in June 2027" value="' + esc(S.intake.goal) + '" /></div>' +
+      '<div class="field"><label for="timeline">Timeline</label><input id="timeline" type="text" value="' + esc(S.intake.timeline) + '" /></div>' +
+      '<button class="btn btn-primary" data-action="analyze">Analyse my profile</button>' +
+      "</div>" +
+      '<div class="card"><div class="card-head"><h3>What happens when you run it</h3></div><div class="card-body">' +
+      '<div class="steps">' +
+      '<div class="step"><span class="marker">1</span><div><h4>Read the evidence</h4><p>Each skill gets a level from 0 to 4 and a quote from your material.</p></div></div>' +
+      '<div class="step"><span class="marker">2</span><div><h4>Compare to the role</h4><p>Weighted rubric for the target job, then a gap per requirement you do not meet.</p></div></div>' +
+      '<div class="step"><span class="marker">3</span><div><h4>Plan the proof</h4><p>Four weeks of tasks at your level, each ending in an artifact a reviewer can open.</p></div></div>' +
+      "</div></div></div>" +
+      "</div>"
+    );
+  }
+
+  function stepRow(index, title, copy, state, ms) {
+    return (
+      '<div class="step ' + state + '"><span class="marker">' + (state === "done" ? "✓" : index) + "</span>" +
+      "<div><h4>" + esc(title) + "</h4><p>" + esc(copy) + "</p></div>" +
+      '<span class="ms">' + (ms ? ms + " ms" : "") + "</span></div>"
+    );
+  }
+
+  function viewRun() {
+    return (
+      '<div class="topbar"><div><h1>Working</h1><p class="sub">Three model passes: read, compare, plan. Each one is a separate call so you can see where time goes.</p></div></div>' +
+      '<div class="card card-pad"><div class="steps" id="steps">' +
+      stepRow(1, "Reading your material", "Extracting skills, levels and evidence.", "active") +
+      stepRow(2, "Comparing to the role rubric", "Scoring each requirement against your evidence.", "") +
+      stepRow(3, "Building the plan", "Turning gaps into weekly proof tasks.", "") +
+      "</div></div>" +
+      '<div id="run-error" class="hidden" style="margin-top:16px"></div>'
+    );
+  }
+
+  function viewOverview() {
+    var a = S.analysis;
+    var plan = S.plan;
+    var done = S.completed.length;
+    var total = plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0);
+    var critical = a.gaps.filter(function (g) { return g.severity === "critical"; }).length;
+    var nextTasks = plan.weeks
+      .flatMap(function (w) { return w.tasks.map(function (t) { return { t: t, w: w }; }); })
+      .filter(function (x) { return S.completed.indexOf(x.t.id) < 0; })
+      .slice(0, 3);
+    return (
+      '<div class="topbar"><div><h1>' + esc(a.targetRole) + "</h1>" +
+      '<p class="sub">' + esc(a.fitNote || a.profile.headline) + "</p></div>" +
+      '<div class="topbar-actions"><button class="btn btn-sm" data-action="nav" data-view="plan">Open plan</button>' +
+      '<button class="btn btn-sm" data-action="nav" data-view="report">Report</button></div></div>' +
+      '<div class="card card-pad" style="margin-bottom:16px"><div class="score-card">' +
+      '<div class="ring" style="--value:' + a.readiness + '"><span class="value">' + a.readiness + "<span>/100</span></span></div>" +
+      "<div><p class=\"eyebrow\">Readiness for " + esc(a.targetRole) + "</p>" +
+      '<p style="font-size:15px;margin-top:8px;color:var(--text)">' + esc(a.profile.summary) + "</p>" +
+      '<div class="meta" style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">' +
+      '<span class="chip crit">' + critical + " critical</span>" +
+      '<span class="chip major">' + a.gaps.filter(function (g) { return g.severity === "major"; }).length + " major</span>" +
+      '<span class="chip minor">' + a.gaps.filter(function (g) { return g.severity === "minor"; }).length + " minor</span>" +
+      '<span class="chip">' + done + "/" + total + " tasks done</span></div></div></div></div>" +
+      '<div class="cols-2">' +
+      '<div class="card"><div class="card-head"><h3>Strongest evidence</h3></div><div class="card-body"><ul class="list">' +
+      (a.strengths || []).map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") +
+      "</ul></div></div>" +
+      '<div class="card"><div class="card-head"><h3>Next three tasks</h3></div><div class="card-body">' +
+      (nextTasks.length
+        ? nextTasks.map(function (x) {
+            return '<div style="padding:10px 0;border-bottom:1px solid var(--line-soft)"><p style="font-size:13.5px">' + esc(x.t.title) + "</p>" +
+              '<p class="dim" style="font-size:12px;margin-top:3px">week ' + x.w.week + " · " + esc(x.t.gap) + " · " + x.t.hours + "h</p></div>";
+          }).join("")
+        : '<p class="muted">Everything in the plan is done. Re-plan to close the remaining gaps.</p>') +
+      "</div></div></div>" +
+      '<div class="card" style="margin-top:16px"><div class="card-head"><h3>Skills the agent read from your material</h3><span class="chip">' + a.profile.skills.length + "</span></div><div class='card-body'><div class='gap-list'>" +
+      a.profile.skills
+        .map(function (s) {
+          return (
+            '<div style="display:grid;grid-template-columns:1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-soft)">' +
+            "<div><strong style=\"font-weight:500;font-size:13.5px\">" + esc(s.name) + "</strong>" +
+            '<p class="muted" style="font-size:12.5px;margin-top:2px">' + esc(s.evidence) + "</p></div>" +
+            '<div style="text-align:right">' + levelBar(s.level) + '<span class="mono dim" style="display:block;margin-top:4px">L' + s.level + " · " + esc(s.source) + "</span></div></div>"
+          );
+        })
+        .join("") +
+      "</div></div></div>"
+    );
+  }
+
+  function viewGaps() {
+    var a = S.analysis;
+    var gaps = a.gaps.slice().sort(function (x, y) {
+      var order = { critical: 0, major: 1, minor: 2 };
+      return order[x.severity] - order[y.severity] || y.targetLevel - y.currentLevel - (x.targetLevel - x.currentLevel);
+    });
+    return (
+      '<div class="topbar"><div><h1>Gaps</h1><p class="sub">One card per requirement you do not meet at the level the role expects. The evidence line is what the agent relied on.</p></div></div>' +
+      (gaps.length
+        ? '<div class="gap-list">' +
+          gaps
+            .map(function (g) {
+              return (
+                '<article class="gap"><div class="gap-top"><h3>' + esc(g.skill) + '</h3><div style="display:flex;gap:8px;align-items:center">' +
+                '<span class="chip ' + sevClass(g.severity) + '">' + esc(g.severity) + "</span>" +
+                '<span class="levels">' + levelBar(g.currentLevel) + " <span>L" + g.currentLevel + " → L" + g.targetLevel + "</span></span>" +
+                "</div></div>" +
+                '<dl class="kv"><dt>Why it matters</dt><dd>' + esc(g.why) + "</dd>" +
+                "<dt>Evidence</dt><dd>" + esc(g.evidence) + "</dd>" +
+                "<dt>Evidence type</dt><dd>" + esc(g.evidenceKind) + "</dd></dl>" +
+                '<div class="proof"><span class="eyebrow">Proof</span><span>' + esc(g.proofTask) + "</span></div></article>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : '<div class="empty"><h3>No gaps found</h3><p>The profile meets every requirement in this rubric.</p></div>') +
+      '<div class="card" style="margin-top:16px"><div class="card-head"><h3>Role rubric</h3><span class="chip">' + esc(a.targetRole) + "</span></div><div class=\"card-body\"><div class=\"gap-list\">" +
+      a.requirements
+        .map(function (r) {
+          return (
+            '<div style="display:grid;grid-template-columns:1fr auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-soft)">' +
+            '<div><span style="font-size:13.5px">' + esc(r.skill) + "</span>" +
+            '<p class="dim" style="font-size:12px;margin-top:2px">' + esc(r.why) + "</p></div>" +
+            '<div style="text-align:right"><span class="chip ' + (r.importance === "core" ? "major" : "") + '">' + esc(r.importance) + "</span>" +
+            '<span class="mono dim" style="display:block;margin-top:4px">target L' + r.targetLevel + "</span></div></div>"
+          );
+        })
+        .join("") +
+      "</div></div></div>"
+    );
+  }
+
+  function viewPlan() {
+    var plan = S.plan;
+    var totalHours = plan.weeks.reduce(function (n, w) { return n + w.tasks.reduce(function (m, t) { return m + t.hours; }, 0); }, 0);
+    return (
+      '<div class="topbar"><div><h1>Plan</h1><p class="sub">' + esc(plan.objective) + "</p></div>" +
+      '<div class="topbar-actions"><button class="btn btn-sm" data-action="nav" data-view="coach">Stuck? Ask the coach</button></div></div>' +
+      '<div class="card card-pad" style="margin-bottom:16px;display:flex;gap:18px;flex-wrap:wrap;align-items:center">' +
+      '<span class="chip">' + plan.weeks.length + " weeks</span>" +
+      '<span class="chip">' + totalHours.toFixed(0) + " hours total</span>" +
+      '<span class="chip">' + S.completed.length + " done</span>" +
+      '<span class="muted" style="font-size:13px;flex:1;min-width:240px">' + esc(plan.rationale) + "</span></div>" +
+      (S.changes && S.changes.length
+        ? '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>What changed in the last re-plan</h3></div><div class="card-body"><ul class="list">' +
+          S.changes.map(function (c) { return "<li><span></span><span><strong style=\"color:var(--text);font-weight:500\">" + esc(c.what) + "</strong> " + esc(c.why) + "</span></li>"; }).join("") +
+          "</ul></div></div>"
+        : "") +
+      plan.weeks
+        .map(function (w) {
+          return (
+            '<section class="week"><div class="week-head"><div><span class="wk">WEEK ' + w.week + "</span><h3>" + esc(w.theme) + "</h3></div>" +
+            '<span class="chip">' + w.tasks.reduce(function (n, t) { return n + t.hours; }, 0) + "h</span></div>" +
+            '<div class="tasks">' +
+            w.tasks
+              .map(function (t) {
+                var done = S.completed.indexOf(t.id) >= 0;
+                return (
+                  '<div class="task ' + (done ? "done" : "") + '"><button class="box ' + (done ? "on" : "") + '" data-action="toggle" data-id="' + esc(t.id) + '" aria-label="Mark ' + esc(t.title) + ' done"></button>' +
+                  "<div><h4>" + esc(t.title) + "</h4><p class=\"detail\">" + esc(t.detail) + "</p>" +
+                  '<div class="meta"><span class="chip type">' + esc(t.type) + "</span>" +
+                  '<span class="chip">' + esc(t.gap) + "</span>" +
+                  (t.resource ? '<a class="chip" href="' + esc(t.resource.url) + '" target="_blank" rel="noopener">' + esc(t.resource.title) + "</a>" : "") +
+                  "</div></div>" +
+                  '<div class="task-side"><span class="hrs">' + t.hours + "h</span></div></div>"
+                );
+              })
+              .join("") +
+            "</div></section>"
+          );
+        })
+        .join("") +
+      '<div class="card" style="margin-top:8px"><div class="card-head"><h3>Re-plan around what actually happened</h3></div><div class="card-body">' +
+      '<div class="field"><label for="adaptNote">What got in the way, or what went faster than expected?</label>' +
+      '<textarea id="adaptNote" style="min-height:90px" placeholder="e.g. I finished the testing tasks but lost the weekend to exams, so I have 6 hours this week instead of 12."></textarea></div>' +
+      '<div class="row-2"><div class="field"><label for="adaptHours">Hours per week from now</label><input id="adaptHours" type="number" min="2" max="40" value="' + esc(S.intake.hoursPerWeek) + '" /></div>' +
+      '<div style="display:flex;align-items:flex-end"><button class="btn btn-primary btn-block" data-action="replan">Re-plan</button></div></div>' +
+      "</div></div>"
+    );
+  }
+
+  function viewPractice() {
+    var plan = S.plan;
+    return (
+      '<div class="topbar"><div><h1>Practice</h1><p class="sub">Projects at your level. Each one closes named gaps and ends in a deliverable you can link in an application.</p></div></div>' +
+      (plan.projects && plan.projects.length
+        ? '<div class="proj-grid">' +
+          plan.projects
+            .map(function (p) {
+              return (
+                '<article class="proj"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
+                "<h3>" + esc(p.title) + '</h3><span class="chip">' + esc(p.level) + "</span></div>" +
+                "<p>" + esc(p.brief) + "</p>" +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap">' + p.gapsClosed.map(function (g) { return '<span class="chip">' + esc(g) + "</span>"; }).join("") + "</div>" +
+                '<div class="deliverable"><span class="eyebrow">Deliverable</span><br />' + esc(p.deliverable) + "</div></article>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : '<div class="empty"><h3>No projects yet</h3><p>Re-run the analysis to generate practice work.</p></div>')
+    );
+  }
+
+  function viewCoach() {
+    var open = S.plan
+      ? S.plan.weeks
+          .flatMap(function (w) { return w.tasks; })
+          .filter(function (t) { return S.completed.indexOf(t.id) < 0; })
+      : [];
+    return (
+      '<div class="topbar"><div><h1>Coach</h1><p class="sub">Say where you are stuck. The coach diagnoses the blocker before prescribing anything.</p></div></div>' +
+      '<div class="coach-grid">' +
+      '<div class="card card-pad"><div class="field"><label for="coachTask">What are you working on?</label><select id="coachTask">' +
+      open.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.title) + " (" + esc(t.gap) + ")</option>"; }).join("") +
+      "</select></div>" +
+      '<div class="field"><label for="coachMessage">What is getting in the way?</label>' +
+      '<textarea id="coachMessage" style="min-height:110px" placeholder="e.g. I sat down to write the first test and I do not know where the logic ends and the database call begins."></textarea></div>' +
+      '<button class="btn btn-primary" data-action="coach">Diagnose this</button></div>' +
+      '<div id="coach-result">' + renderCoach() + "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderCoach() {
+    var c = S.coach;
+    if (!c) return "";
+    return (
+      '<div class="coach-out"><div><span class="eyebrow">What the coach heard</span><p style="margin-top:6px">' + esc(c.read) + "</p></div>" +
+      '<div><span class="chip major">' + esc(c.cause) + " blocker</span><p class=\"diag\" style=\"margin-top:10px\">" + esc(c.diagnosis) + "</p></div>" +
+      '<div><span class="eyebrow">Next 60 minutes</span><ol class="unblock" style="margin:10px 0 0;padding:0">' +
+      c.unblock
+        .map(function (u, i) {
+          return '<li><span class="n">' + (i + 1) + "</span><span>" + esc(u.step) + "</span><span class=\"mono dim\">" + u.minutes + "m</span></li>";
+        })
+        .join("") +
+      "</ol></div>" +
+      '<div class="next-action">' + esc(c.nextAction) + "</div>" +
+      (c.resource ? '<a class="chip" href="' + esc(c.resource.url) + '" target="_blank" rel="noopener">' + esc(c.resource.title) + "</a>" : "") +
+      "</div>"
+    );
+  }
+
+  function viewReport() {
+    var r = S.report;
+    return (
+      '<div class="topbar"><div><h1>Progress report</h1><p class="sub">Written from what you actually completed. This is the paragraph you can send a mentor, or paste into an application.</p></div>' +
+      '<div class="topbar-actions"><button class="btn btn-sm" data-action="report">' + (r ? "Refresh report" : "Generate report") + "</button></div></div>" +
+      (r
+        ? '<div class="report"><div class="card card-pad"><h2>' + esc(r.report.headline) + "</h2>" +
+          '<p class="muted" style="margin-top:10px">' + esc(r.report.note) + "</p>" +
+          '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><span class="chip">readiness now ' + r.readiness + "</span>" +
+          '<span class="chip ok">projected ' + r.projected + "</span></div></div>" +
+          '<div class="cols-2"><div class="card"><div class="card-head"><h3>Backed by finished work</h3></div><div class="card-body"><ul class="list">' +
+          (r.report.closed.length ? r.report.closed.map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") : '<li><span></span><span class="muted">Nothing closed yet. Tick a task off in the plan.</span></li>') +
+          "</ul></div></div>" +
+          '<div class="card"><div class="card-head"><h3>Still open</h3></div><div class="card-body"><ul class="list">' +
+          r.report.remaining
+            .map(function (x) { return "<li><span></span><span><strong style=\"color:var(--text);font-weight:500\">" + esc(x.skill) + "</strong> — " + esc(x.nextStep) + "</span></li>"; })
+            .join("") +
+          "</ul></div></div></div>" +
+          '<div class="card"><div class="card-head"><h3>Next week</h3></div><div class="card-body"><ul class="list">' +
+          r.report.nextSteps.map(function (s) { return "<li><span></span><span>" + esc(s) + "</span></li>"; }).join("") +
+          "</ul></div></div></div>"
+        : '<div class="empty"><h3>No report yet</h3><p>Generate one once you have ticked off some plan tasks. It only counts work you actually finished.</p></div>')
+    );
+  }
+
+  function render() {
+    document.getElementById("nav").innerHTML = navItems();
+    sidebarStatus();
+    var main = document.getElementById("main");
+    if (S.view === "intake") main.innerHTML = viewIntake();
+    else if (S.view === "run") main.innerHTML = viewRun();
+    else if (S.view === "overview") main.innerHTML = viewOverview();
+    else if (S.view === "gaps") main.innerHTML = viewGaps();
+    else if (S.view === "plan") main.innerHTML = viewPlan();
+    else if (S.view === "practice") main.innerHTML = viewPractice();
+    else if (S.view === "coach") main.innerHTML = viewCoach();
+    else if (S.view === "report") main.innerHTML = viewReport();
+    save();
+  }
+
+  function toast(message) {
+    var el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = message;
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2600);
+  }
+
+  function readIntakeForm() {
+    var text = document.getElementById("profileText");
+    if (text) S.intake.profileText = text.value;
+    var role = document.getElementById("targetRole");
+    if (role) S.intake.targetRole = role.value;
+    var hours = document.getElementById("hoursPerWeek");
+    if (hours) S.intake.hoursPerWeek = Number(hours.value) || 10;
+    var goal = document.getElementById("goal");
+    if (goal) S.intake.goal = goal.value;
+    var timeline = document.getElementById("timeline");
+    if (timeline) S.intake.timeline = timeline.value;
+  }
+
+  function setStep(index, state, ms) {
+    var steps = document.querySelectorAll("#steps .step");
+    if (!steps[index]) return;
+    steps[index].className = "step " + state;
+    if (state === "done") {
+      steps[index].querySelector(".marker").textContent = "✓";
+      if (ms) steps[index].querySelector(".ms").textContent = ms + " ms";
+    }
+  }
+
+  function showRunError(message) {
+    var box = document.getElementById("run-error");
+    if (!box) return;
+    box.className = "error";
+    box.textContent = message;
+  }
+
+  function runAnalysis() {
+    readIntakeForm();
+    if (!S.intake.profileText || S.intake.profileText.trim().length < 80) {
+      toast("Add a resume or project notes first.");
+      return;
+    }
+    S.view = "run";
+    S.busy = true;
+    render();
+
+    post("/api/analyze", { stage: "parse", intake: S.intake })
+      .then(function (data) {
+        S.profile = data.profile;
+        setStep(0, "done", data.ms);
+        setStep(1, "active");
+        return post("/api/analyze", { stage: "gaps", intake: S.intake, profile: S.profile });
+      })
+      .then(function (data) {
+        S.analysis = {
+          profile: S.profile,
+          requirements: data.requirements,
+          gaps: data.gaps,
+          strengths: data.strengths,
+          fitNote: data.fitNote,
+          readiness: data.readiness,
+          targetRole: ROLE_LABELS[S.intake.targetRole] || data.rubric.label
+        };
+        setStep(1, "done", data.ms);
+        setStep(2, "active");
+        return post("/api/analyze", { stage: "plan", intake: S.intake, analysis: { requirements: data.requirements, gaps: data.gaps } });
+      })
+      .then(function (data) {
+        S.plan = data.plan;
+        setStep(2, "done", data.ms);
+        S.completed = [];
+        S.changes = [];
+        S.report = null;
+        S.view = "overview";
+        S.busy = false;
+        render();
+        toast("Analysis ready: " + S.analysis.gaps.length + " gaps found.");
+      })
+      .catch(function (error) {
+        S.busy = false;
+        showRunError(error.message || "Something went wrong.");
+        var active = document.querySelector("#steps .step.active");
+        if (active) active.className = "step";
+      });
+  }
+
+  function toggleTask(id) {
+    var at = S.completed.indexOf(id);
+    if (at >= 0) S.completed.splice(at, 1);
+    else S.completed.push(id);
+    render();
+  }
+
+  function replan() {
+    var note = document.getElementById("adaptNote");
+    var hours = document.getElementById("adaptHours");
+    var button = document.querySelector('[data-action="replan"]');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner"></span> Re-planning';
+    }
+    post("/api/adapt", {
+      intake: S.intake,
+      analysis: S.analysis,
+      plan: S.plan,
+      completed: S.completed,
+      note: note ? note.value : "",
+      hoursPerWeek: hours ? Number(hours.value) : S.intake.hoursPerWeek
+    })
+      .then(function (data) {
+        S.plan = data.plan;
+        S.changes = data.changes || [];
+        S.intake.hoursPerWeek = hours ? Number(hours.value) || S.intake.hoursPerWeek : S.intake.hoursPerWeek;
+        render();
+        toast("Plan updated.");
+      })
+      .catch(function (error) {
+        toast(error.message || "Re-plan failed.");
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Re-plan";
+        }
+      });
+  }
+
+  function askCoach() {
+    var message = document.getElementById("coachMessage");
+    var taskId = document.getElementById("coachTask");
+    if (!message || message.value.trim().length < 4) {
+      toast("Describe what is getting in the way.");
+      return;
+    }
+    var button = document.querySelector('[data-action="coach"]');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner"></span> Thinking';
+    }
+    var task = null;
+    if (S.plan && taskId) {
+      S.plan.weeks.forEach(function (w) {
+        w.tasks.forEach(function (t) { if (t.id === taskId.value) task = t; });
+      });
+    }
+    var progress = S.completed.length + " of " + (S.plan ? S.plan.weeks.reduce(function (n, w) { return n + w.tasks.length; }, 0) : 0) + " tasks complete";
+    post("/api/coach", {
+      message: message.value,
+      context: { targetRole: S.analysis ? S.analysis.targetRole : "", task: task, gaps: S.analysis ? S.analysis.gaps : [], progress: progress }
+    })
+      .then(function (data) {
+        S.coach = data;
+        render();
+      })
+      .catch(function (error) {
+        toast(error.message || "The coach could not answer.");
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Diagnose this";
+        }
+      });
+  }
+
+  function makeReport() {
+    var button = document.querySelector('[data-action="report"]');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner"></span> Writing';
+    }
+    post("/api/report", { intake: S.intake, analysis: S.analysis, plan: S.plan, completed: S.completed })
+      .then(function (data) {
+        S.report = data;
+        render();
+      })
+      .catch(function (error) {
+        toast(error.message || "Report failed.");
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Generate report";
+        }
+      });
+  }
+
+  function loadSample() {
+    fetch("/api/sample")
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        S.intake = data;
+        render();
+        toast("Example profile loaded. Press Analyse my profile.");
+      })
+      .catch(function () { toast("Could not load the example."); });
+  }
+
+  document.addEventListener("click", function (event) {
+    var el = event.target.closest("[data-action]");
+    if (!el) return;
+    var action = el.getAttribute("data-action");
+    if (action === "nav") {
+      var view = el.getAttribute("data-view");
+      if (view === "coach") S.coach = S.coach || null;
+      S.view = view;
+      render();
+    } else if (action === "sample") {
+      loadSample();
+    } else if (action === "analyze") {
+      runAnalysis();
+    } else if (action === "toggle") {
+      toggleTask(el.getAttribute("data-id"));
+    } else if (action === "replan") {
+      replan();
+    } else if (action === "coach") {
+      askCoach();
+    } else if (action === "report") {
+      makeReport();
+    } else if (action === "reset") {
+      if (confirm("Clear the analysis and start over?")) {
+        localStorage.removeItem(KEY);
+        location.href = "/app.html";
+      }
+    }
+  });
+
+  load();
+  if (new URLSearchParams(location.search).get("sample") === "1" && !S.analysis) {
+    loadSample();
+  } else {
+    render();
+  }
+})();
