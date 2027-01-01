@@ -64,6 +64,14 @@ Environment variables (set in the Vercel project, never in the repo):
 | `ADAPTION_MODEL` | Comma-separated model ids to try in order |
 | `TRAJECTORY_MOCK` | `1` serves fixtures instead of calling a model. Local testing only. |
 
+## Tests
+
+```bash
+node --test test/*.test.js
+```
+
+Nine tests over the two pieces that must never lie: the readiness maths in `lib/score.js` (full credit when met, proportional credit when not, zero when nothing is met, progress mapping onto gaps) and the response validation in `lib/validate.js` (rejects a profile with no skills, clamps out-of-range levels, tolerates sparse model output).
+
 ## Known limits
 
 - State lives in `localStorage`, so a profile does not follow you across devices. A database is the next step, not a hidden one.
