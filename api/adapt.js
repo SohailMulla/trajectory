@@ -24,12 +24,18 @@ module.exports = async function handler(req, res) {
       body.plan,
       Array.isArray(body.completed) ? body.completed : [],
       String(body.note || ""),
-      Math.max(2, Math.min(40, Math.round(hours)))
+      Math.max(2, Math.min(40, Math.round(hours))),
+      Number(body.planVersion) || 1
     );
-    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 1800 });
+    const result = await generateJson("adapt", system, user, validateAdapt, { temperature: 0.4, maxTokens: 2600 });
+    const version = Number(body.planVersion) || 1;
     result.plan.weeks.forEach((w) => {
       if (!w.focusGaps || !w.focusGaps.length) w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
+      w.tasks.forEach((t) => { t.id = "v" + version + "-" + t.id; });
     });
+    if (!result.plan.projects || !result.plan.projects.length) {
+      result.plan.projects = (body.plan && body.plan.projects) || [];
+    }
     res.status(200).json(result);
   } catch (error) {
     res.status(error instanceof LlmError ? error.status : 500).json({ error: error.message || "Something went wrong.", detail: error.detail || "" });

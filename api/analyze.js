@@ -63,7 +63,20 @@ module.exports = async function handler(req, res) {
       const gaps = [];
       for (const req of base.requirements) {
         const found = result.assessments.find((a) => a.skill.toLowerCase().trim() === req.skill.toLowerCase().trim());
-        if (!found || found.currentLevel >= req.targetLevel) continue;
+        if (found && found.currentLevel >= req.targetLevel) continue;
+        if (!found) {
+          gaps.push({
+            skill: req.skill,
+            currentLevel: 0,
+            targetLevel: req.targetLevel,
+            severity: req.importance === "core" ? "critical" : req.importance === "important" ? "major" : "minor",
+            evidenceKind: "missing",
+            evidence: "The scorer returned no assessment for this requirement, so it cannot be credited.",
+            why: req.why,
+            proofTask: "Produce one artifact that demonstrates " + req.skill + " and link it from a project."
+          });
+          continue;
+        }
         const distance = req.targetLevel - found.currentLevel;
         let severity = "minor";
         if (req.importance === "core" && (distance >= 2 || found.evidenceKind === "missing")) severity = "critical";
@@ -96,8 +109,9 @@ module.exports = async function handler(req, res) {
     if (stage === "plan") {
       const gaps = validateGaps(body.analysis);
       const profile = body.profile ? validateProfile(body.profile) : null;
-      const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek, profile);
-      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 1600 });
+      const weeks = Math.max(2, Math.min(6, parseInt(String(intake.timeline || "4").replace(/[^0-9]/g, ""), 10) || 4));
+      const { system, user } = planPrompt(intake, gaps.gaps, intake.hoursPerWeek, profile, weeks);
+      const plan = await generateJson("plan", system, user, validatePlan, { temperature: 0.4, maxTokens: 2600 });
       plan.weeks.forEach((w) => {
         if (!w.focusGaps || !w.focusGaps.length) {
           w.focusGaps = Array.from(new Set(w.tasks.map((t) => t.gap))).slice(0, 4);
