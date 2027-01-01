@@ -58,7 +58,7 @@ module.exports = async function handler(req, res) {
       const rubric = rubricFor(intake.targetRole);
       const base = rubric.requirements.length ? rubric : { label: rubric.label, note: rubric.note, requirements: RUBRICS.fullstack.requirements };
       const { system, user } = gapsPrompt(intake, profile, base);
-      const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 2000 });
+      const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 1200 });
       const rank = { core: 3, important: 2, nice: 1 };
       const gaps = [];
       for (const req of base.requirements) {
@@ -75,8 +75,8 @@ module.exports = async function handler(req, res) {
           severity,
           evidenceKind: found.evidenceKind,
           evidence: found.evidence,
-          why: found.why || req.why,
-          proofTask: found.proofTask || "A small artifact that demonstrates " + req.skill + " in a project a reviewer can open."
+          why: req.why,
+          proofTask: found.proofTask || "A small artifact that demonstrates " + req.skill + ", linked from a project a reviewer can open."
         });
       }
       gaps.sort((a, b) => rank[b.severity === "critical" ? "core" : b.severity === "major" ? "important" : "nice"] - rank[a.severity === "critical" ? "core" : a.severity === "major" ? "important" : "nice"]);
