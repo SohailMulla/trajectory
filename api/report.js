@@ -21,7 +21,8 @@ module.exports = async function handler(req, res) {
     const plan = body.plan || { weeks: [] };
     const completed = Array.isArray(body.completed) ? body.completed : [];
     const progress = gapProgress(analysis.gaps, plan, completed);
-    const { system, user } = reportPrompt(body.intake || {}, analysis, progress);
+    const doneLog = Array.isArray(body.doneLog) ? body.doneLog.slice(0, 40) : [];
+    const { system, user } = reportPrompt(body.intake || {}, analysis, { progress: progress, doneLog: doneLog });
     const report = await generateJson("report", system, user, validateReport, { temperature: 0.4, maxTokens: 1600 });
     res.status(200).json({
       report,

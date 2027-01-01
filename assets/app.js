@@ -42,6 +42,8 @@
           analysis: S.analysis,
           plan: S.plan,
           completed: S.completed,
+          doneLog: S.doneLog || [],
+          planVersion: S.planVersion || 1,
           changes: S.changes,
           report: S.report,
           view: S.view
@@ -122,22 +124,25 @@
   }
 
   function viewIntake() {
-    var roleOptions = Object.keys(ROLE_LABELS)
+    var known = Object.keys(ROLE_LABELS);
+    var custom = known.indexOf(S.intake.targetRole) < 0;
+    var roleOptions = known
       .map(function (key) {
-        return '<option value="' + key + '"' + (S.intake.targetRole === key ? " selected" : "") + ">" + esc(ROLE_LABELS[key]) + "</option>";
+        return '<option value="' + key + '"' + (!custom && S.intake.targetRole === key ? " selected" : "") + ">" + esc(ROLE_LABELS[key]) + "</option>";
       })
-      .join("");
+      .join("") + '<option value="other"' + (custom ? " selected" : "") + ">Other role...</option>";
     return (
       '<div class="topbar"><div><h1>Add your material</h1>' +
       '<p class="sub">Paste your resume, project list and certificates. The agent reads what is actually there, then measures the distance to the role you want.</p></div>' +
-      '<div class="topbar-actions"><button class="btn btn-sm" data-action="sample">Load example profile</button></div></div>' +
+      '<div class="topbar-actions"><button class="btn btn-sm" data-action="sample">Load example profile (fictional)</button></div></div>' +
       '<div class="intake-grid">' +
       '<div class="card card-pad">' +
       '<div class="field"><label for="profileText">Resume, projects, certificates</label>' +
       '<textarea id="profileText" placeholder="Paste your resume text, then add a line per project: what it does, who uses it, and what you verified.">' + esc(S.intake.profileText) + "</textarea>" +
       '<span class="hint">Text only. Nothing leaves this app except the request to the model.</span></div>' +
       '<div class="row-2">' +
-      '<div class="field"><label for="targetRole">Target role</label><select id="targetRole">' + roleOptions + "</select></div>" +
+      '<div class="field"><label for="targetRole">Target role</label><select id="targetRole">' + roleOptions + "</select>" +
+      '<input id="customRole" type="text" placeholder="e.g. Platform Engineer" value="' + esc(custom ? S.intake.targetRole : "") + '" style="margin-top:8px' + (custom ? "" : ";display:none") + '" />' + "</div>" +
       '<div class="field"><label for="hoursPerWeek">Hours per week</label><input id="hoursPerWeek" type="number" min="2" max="40" value="' + esc(S.intake.hoursPerWeek) + '" /></div>' +
       "</div>" +
       '<div class="field"><label for="goal">Career goal</label><input id="goal" type="text" placeholder="e.g. a frontend job in Mumbai or Japan after graduating in June 2027" value="' + esc(S.intake.goal) + '" /></div>' +
@@ -174,6 +179,29 @@
     );
   }
 
+  function weightOf(importance) { return importance === "core" ? 3 : importance === "important" ? 2 : 1; }
+
+  function readinessNow() {
+    if (!S.analysis) return 0;
+    var tasks = S.plan ? S.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks); }, []) : [];
+    var total = 0;
+    var earned = 0;
+    S.analysis.requirements.forEach(function (req) {
+      var weight = weightOf(req.importance);
+      total += weight * req.targetLevel;
+      var gap = S.analysis.gaps.filter(function (g) { return g.skill === req.skill; })[0];
+      var current = gap ? gap.currentLevel : req.targetLevel;
+      if (gap) {
+        var mine = tasks.filter(function (t) { return t.gap === req.skill; });
+        var done = mine.filter(function (t) { return S.completed.indexOf(t.id) >= 0; }).length;
+        var ratio = mine.length ? done / mine.length : 0;
+        current = gap.currentLevel + (gap.targetLevel - gap.currentLevel) * ratio;
+      }
+      earned += weight * Math.min(Math.round(current), req.targetLevel);
+    });
+    return total ? Math.max(0, Math.min(100, Math.round((earned / total) * 100))) : 0;
+  }
+
   function viewOverview() {
     var a = S.analysis;
     var plan = S.plan;
@@ -190,14 +218,15 @@
       '<div class="topbar-actions"><button class="btn btn-sm" data-action="nav" data-view="plan">Open plan</button>' +
       '<button class="btn btn-sm" data-action="nav" data-view="report">Report</button></div></div>' +
       '<div class="card card-pad" style="margin-bottom:16px"><div class="score-card">' +
-      '<div class="ring" style="--value:' + a.readiness + '"><span class="value">' + a.readiness + "<span>/100</span></span></div>" +
+      '<div class="ring" style="--value:' + readinessNow() + '"><span class="value">' + readinessNow() + "<span>/100</span></span></div>" +
       "<div><p class=\"eyebrow\">Readiness for " + esc(a.targetRole) + "</p>" +
       '<p style="font-size:15px;margin-top:8px;color:var(--text)">' + esc(a.profile.summary) + "</p>" +
       '<div class="meta" style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">' +
       '<span class="chip crit">' + critical + " critical</span>" +
       '<span class="chip major">' + a.gaps.filter(function (g) { return g.severity === "major"; }).length + " major</span>" +
       '<span class="chip minor">' + a.gaps.filter(function (g) { return g.severity === "minor"; }).length + " minor</span>" +
-      '<span class="chip">' + done + "/" + total + " tasks done</span></div></div></div></div>" +
+      '<span class="chip">' + done + "/" + total + " tasks done</span>" +
+      '<span class="chip ok">was ' + a.readiness + " at the start</span></div></div></div></div>" +
       '<div class="cols-2">' +
       '<div class="card"><div class="card-head"><h3>Strongest evidence</h3></div><div class="card-body"><ul class="list">' +
       (a.strengths || []).map(function (s) { return "<li><span>" + esc(s) + "</span></li>"; }).join("") +
@@ -429,7 +458,7 @@
     var text = document.getElementById("profileText");
     if (text) S.intake.profileText = text.value;
     var role = document.getElementById("targetRole");
-    if (role) S.intake.targetRole = role.value;
+    if (role) S.intake.targetRole = role.value === "other" ? ((document.getElementById("customRole") || {}).value || "frontend") : role.value;
     var hours = document.getElementById("hoursPerWeek");
     if (hours) S.intake.hoursPerWeek = Number(hours.value) || 10;
     var goal = document.getElementById("goal");
@@ -522,16 +551,24 @@
       button.disabled = true;
       button.innerHTML = '<span class="spinner"></span> Re-planning';
     }
+    S.doneLog = S.doneLog || [];
+    (S.plan ? S.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks); }, []) : []).forEach(function (t) {
+      if (S.completed.indexOf(t.id) >= 0 && S.doneLog.indexOf(t.title) < 0) S.doneLog.push(t.title);
+    });
+    S.planVersion = (S.planVersion || 1) + 1;
     post("/api/adapt", {
       intake: S.intake,
       analysis: S.analysis,
       plan: S.plan,
+      planVersion: S.planVersion,
       completed: S.completed,
       note: note ? note.value : "",
       hoursPerWeek: hours ? Number(hours.value) : S.intake.hoursPerWeek
     })
       .then(function (data) {
         S.plan = data.plan;
+        var liveIds = data.plan.weeks.reduce(function (a, w) { return a.concat(w.tasks.map(function (t) { return t.id; })); }, []);
+        S.completed = S.completed.filter(function (id) { return liveIds.indexOf(id) >= 0; });
         S.changes = data.changes || [];
         S.intake.hoursPerWeek = hours ? Number(hours.value) || S.intake.hoursPerWeek : S.intake.hoursPerWeek;
         render();
@@ -588,7 +625,7 @@
       button.disabled = true;
       button.innerHTML = '<span class="spinner"></span> Writing';
     }
-    post("/api/report", { intake: S.intake, analysis: S.analysis, plan: S.plan, completed: S.completed })
+    post("/api/report", { intake: S.intake, analysis: S.analysis, plan: S.plan, completed: S.completed, doneLog: S.doneLog || [] })
       .then(function (data) {
         S.report = data;
         render();
