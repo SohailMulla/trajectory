@@ -97,7 +97,8 @@ module.exports = async function handler(req, res) {
   const nothingNew = !String(body.note || "").trim() && Number(body.hoursPerWeek || intake.hoursPerWeek) === Number(intake.hoursPerWeek) && !(Array.isArray(body.completed) && body.completed.length);
   if (nothingNew && plan.weeks && plan.weeks.length) {
     res.status(200).json({
-      plan: rebuild(plan, { weeks: [], changes: [], rationale: "Nothing changed, so the plan is untouched." }, version, hours, (body.analysis && body.analysis.gaps) || []),
+      plan: plan,
+      noop: true,
       changes: [{ what: "No change", why: "Nothing new to adapt to: same hours, no completed tasks, no note." }]
     });
     return;

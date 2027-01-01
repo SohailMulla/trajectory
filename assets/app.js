@@ -647,8 +647,39 @@
       hoursPerWeek: hours ? Number(hours.value) : S.intake.hoursPerWeek
     })
       .then(function (data) {
+        if (data.noop) {
+          S.changes = data.changes || [];
+          render();
+          toast("Nothing to re-plan: same hours, no new note.");
+          return;
+        }
         S.plan = data.plan;
         S.completed = [];
+        // Carry finished work into the new plan as explicit, ticked tasks so the
+        // counter, the ring and the report all count the same thing.
+        var carried = 0;
+        (S.doneLog || []).forEach(function (entry, index) {
+          var gapExists = data.plan.weeks.some(function (w) {
+            return w.tasks.some(function (task) { return task.gap === entry.gap; });
+          });
+          if (!gapExists) return;
+          var week = data.plan.weeks.filter(function (w) {
+            return w.tasks.some(function (task) { return task.gap === entry.gap; });
+          })[0];
+          if (!week) return;
+          var id = "v" + (S.planVersion || 1) + "-done-" + index;
+          week.tasks.push({
+            id: id,
+            title: entry.title,
+            type: "prove",
+            hours: entry.hours || 1,
+            gap: entry.gap,
+            detail: "Finished before this re-plan. Kept so the progress it earned is not lost.",
+            carried: true
+          });
+          S.completed.push(id);
+          carried += 1;
+        });
         S.changes = data.changes || [];
         S.intake.hoursPerWeek = hours ? Number(hours.value) || S.intake.hoursPerWeek : S.intake.hoursPerWeek;
         render();
