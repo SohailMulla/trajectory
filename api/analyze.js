@@ -4,6 +4,16 @@ const { validateProfile, validateGaps, validateAssessments, validatePlan } = req
 const { rubricFor, RUBRICS } = require("../lib/rubrics");
 const { readinessFor } = require("../lib/score");
 
+function friendly(message) {
+  const m = String(message || "");
+  if (/abort/i.test(m)) return "That pass took too long and was stopped. Nothing was lost - try again.";
+  if (/empty response/i.test(m)) return "The model returned nothing usable that time. Try again.";
+  if (/rejected the API key/i.test(m)) return "The AI provider rejected the server key. This is a configuration problem, not your material.";
+  if (/JSON|Unexpected token|Unterminated/i.test(m)) return "The model's answer came back malformed and could not be read. Try again.";
+  if (/AI step failed/i.test(m)) return "The model did not finish that pass. Try again.";
+  return m;
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     if (req.body && typeof req.body === "object") return resolve(req.body);
@@ -124,6 +134,6 @@ module.exports = async function handler(req, res) {
     res.status(400).json({ error: "Unknown stage." });
   } catch (error) {
     const status = error instanceof LlmError ? error.status : 500;
-    res.status(status).json({ error: error.message || "Something went wrong.", detail: error.detail || "" });
+    res.status(status).json({ error: friendly(error.message || "Something went wrong."), detail: error.detail || "" });
   }
 };

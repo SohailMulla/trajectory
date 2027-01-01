@@ -22,6 +22,6 @@ module.exports = async function handler(req, res) {
     const result = await generateJson("coach", system, user, validateCoach, { temperature: 0.5, maxTokens: 1400 });
     res.status(200).json(result);
   } catch (error) {
-    res.status(error instanceof LlmError ? error.status : 500).json({ error: error.message || "Something went wrong.", detail: error.detail || "" });
+    res.status(error instanceof LlmError ? error.status : 500).json({ error: (/abort/i.test(String(error.message)) ? "That pass took too long and was stopped. Try again." : error.message) || "Something went wrong.", detail: error.detail || "" });
   }
 };
