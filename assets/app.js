@@ -151,9 +151,9 @@
       "</div>" +
       '<div class="card"><div class="card-head"><h2>What happens when you run it</h2></div><div class="card-body">' +
       '<div class="steps">' +
-      '<div class="step"><span class="marker">1</span><div><h4>Read the evidence</h4><p>Each skill gets a level from 0 to 4 and a quote from your material.</p></div></div>' +
-      '<div class="step"><span class="marker">2</span><div><h4>Compare to the role</h4><p>Weighted rubric for the target job, then a gap per requirement you do not meet.</p></div></div>' +
-      '<div class="step"><span class="marker">3</span><div><h4>Plan the proof</h4><p>Four weeks of tasks at your level, each ending in an artifact a reviewer can open.</p></div></div>' +
+      '<div class="step"><span class="marker">1</span><div><h3>Read the evidence</h3><p>Each skill gets a level from 0 to 4 and a quote from your material.</p></div></div>' +
+      '<div class="step"><span class="marker">2</span><div><h3>Compare to the role</h3><p>Weighted rubric for the target job, then a gap per requirement you do not meet.</p></div></div>' +
+      '<div class="step"><span class="marker">3</span><div><h3>Plan the proof</h3><p>Four weeks of tasks at your level, each ending in an artifact a reviewer can open.</p></div></div>' +
       "</div></div></div>" +
       "</div>"
     );
@@ -162,7 +162,7 @@
   function stepRow(index, title, copy, state, ms) {
     return (
       '<div class="step ' + state + '"><span class="marker">' + (state === "done" ? "✓" : index) + "</span>" +
-      "<div><h4>" + esc(title) + "</h4><p>" + esc(copy) + "</p></div>" +
+      "<div><h3>" + esc(title) + "</h3><p>" + esc(copy) + "</p></div>" +
       '<span class="ms">' + (ms ? ms + " ms" : "") + "</span></div>"
     );
   }
@@ -338,7 +338,7 @@
                 var done = S.completed.indexOf(t.id) >= 0;
                 return (
                   '<div class="task ' + (done ? "done" : "") + '"><button class="box ' + (done ? "on" : "") + '" data-action="toggle" data-id="' + esc(t.id) + '" aria-label="Mark ' + esc(t.title) + ' done"></button>' +
-                  "<div><h4>" + esc(t.title) + "</h4><p class=\"detail\">" + esc(t.detail) + "</p>" +
+                  "<div><h3>" + esc(t.title) + "</h3><p class=\"detail\">" + esc(t.detail) + "</p>" +
                   '<div class="meta"><span class="chip type">' + esc(t.type) + "</span>" +
                   '<span class="chip">' + esc(t.gap) + "</span>" +
                   (t.resource ? '<a class="chip" href="' + esc(t.resource.url) + '" target="_blank" rel="noopener">' + esc(t.resource.title) + "</a>" : "") +
