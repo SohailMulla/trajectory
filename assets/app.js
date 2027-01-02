@@ -148,6 +148,9 @@
       '<div class="field"><label for="profileText">Resume, projects, certificates</label>' +
       '<textarea id="profileText" placeholder="Paste your resume text, then add a line per project: what it does, who uses it, and what you verified.">' + esc(S.intake.profileText) + "</textarea>" +
       '<span class="hint">Text only. Nothing leaves this app except the request to the model.</span></div>' +
+      '<div class="field"><label for="profileFile">Or upload a text file</label>' +
+      '<input id="profileFile" type="file" accept=".txt,.md,.markdown,.json,.csv,.rtf,text/plain" />' +
+      '<span class="hint">Plain text, Markdown, JSON or CSV, up to 200 KB, read straight into the box above. PDF and Word are not read yet, so paste those as text.</span></div>' +
       '<div class="row-2">' +
       '<div class="field"><label for="targetRole">Target role</label><select id="targetRole">' + roleOptions + "</select>" +
       '<input id="customRole" type="text" placeholder="e.g. Platform Engineer" value="' + esc(custom ? S.intake.targetRole : "") + '" style="margin-top:8px' + (custom ? "" : ";display:none") + '" />' + "</div>" +
@@ -290,7 +293,10 @@
                 '<dl class="kv"><dt>Why it matters</dt><dd>' + esc(g.why) + "</dd>" +
                 "<dt>Evidence</dt><dd>" + esc(g.evidence) + "</dd>" +
                 "<dt>Evidence type</dt><dd>" + esc(g.evidenceKind) + "</dd></dl>" +
-                '<div class="proof"><span class="eyebrow">Proof</span><span>' + esc(g.proofTask) + "</span></div></article>"
+                '<div class="proof"><span class="eyebrow">Proof</span><span>' + esc(g.proofTask) + "</span></div>" +
+                (g.resource && g.resource.url
+                  ? '<div class="res"><span class="eyebrow">Resource</span><a href="' + esc(g.resource.url) + '" target="_blank" rel="noopener noreferrer">' + esc(g.resource.title) + "</a></div>"
+                  : "") + "</article>"
               );
             })
             .join("") +
@@ -762,6 +768,23 @@
   }
 
   document.addEventListener("change", function (event) {
+    if (event.target && event.target.id === "profileFile") {
+      var file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (file.size > 200 * 1024) { toast("That file is over 200 KB. Trim it or paste the text instead."); event.target.value = ""; return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var loaded = String(reader.result || "").replace(/\r\n/g, "\n").trim();
+        if (!loaded) { toast("That file came back empty."); return; }
+        var box = document.getElementById("profileText");
+        if (box) { box.value = loaded; S.intake.profileText = loaded; save(); }
+        toast("Read " + file.name + ": " + loaded.length.toLocaleString() + " characters.");
+      };
+      reader.onerror = function () { toast("That file could not be read. Try pasting the text."); };
+      reader.readAsText(file);
+      event.target.value = "";
+      return;
+    }
     if (event.target && event.target.id === "targetRole") {
       var input = document.getElementById("customRole");
       if (input) {

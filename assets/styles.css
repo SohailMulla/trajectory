@@ -264,6 +264,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line); ou
 .gap .kv dd { margin: 0; color: var(--muted); }
 .gap .proof { border-top: 1px dashed var(--line); padding-top: 12px; font-size: 13.5px; color: var(--text); display: flex; gap: 10px; align-items: flex-start; }
 .gap .proof .eyebrow { margin-top: 2px; white-space: nowrap; }
+.gap .res { border-top: 1px dashed var(--line); padding-top: 12px; margin-top: 10px; font-size: 13.5px; display: flex; gap: 10px; align-items: flex-start; }
+.gap .res .eyebrow { margin-top: 2px; white-space: nowrap; }
+.gap .res a { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.gap .res a:hover { border-bottom-color: var(--accent); }
 
 /* ---------- plan ---------- */
 .week { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); margin-bottom: 14px; overflow: hidden; }
@@ -386,6 +390,7 @@ h1 { font-size: 26px; letter-spacing: -0.028em; }
 .gap .kv { grid-template-columns: 96px 1fr; gap: 8px 16px; }
 .gap .kv dt { text-transform: uppercase; letter-spacing: 0.08em; font-size: 10.5px; padding-top: 3px; }
 .gap .proof { background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 14px; }
+.gap .res { background: transparent; border: 0; border-top: 1px dashed var(--line); border-radius: 0; padding: 12px 0 0; margin-top: 10px; }
 .gap .proof .eyebrow { color: var(--accent); }
 
 /* plan */

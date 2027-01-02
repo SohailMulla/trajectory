@@ -74,7 +74,7 @@ module.exports = async function handler(req, res) {
       const rubric = rubricFor(intake.targetRole);
       const base = rubric.requirements.length ? rubric : { label: rubric.label, note: rubric.note, requirements: RUBRICS.fullstack.requirements };
       const { system, user } = gapsPrompt(intake, profile, base);
-      const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 1200 });
+      const result = await generateJson("gaps", system, user, validateAssessments, { temperature: 0.25, maxTokens: 1800 });
       const norm = (value) => String(value || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9+ ]/g, " ").replace(/\s+/g, " ").trim();
       const ALIASES = {
         testing: ["test", "tests", "unit testing", "integration testing", "vitest", "jest", "testing library"],
@@ -118,7 +118,8 @@ module.exports = async function handler(req, res) {
             evidenceKind: "missing",
             evidence: "This run did not assess this requirement, so nothing is credited for it yet.",
             why: req.why,
-            proofTask: "One small, checkable piece of work that shows " + req.skill + ", linked from a repository or a live page."
+            proofTask: "One small, checkable piece of work that shows " + req.skill + ", linked from a repository or a live page.",
+            resource: null
           });
           continue;
         }
@@ -134,7 +135,8 @@ module.exports = async function handler(req, res) {
           evidenceKind: found.evidenceKind,
           evidence: found.evidence,
           why: req.why,
-          proofTask: found.proofTask || "A small artifact that demonstrates " + req.skill + ", linked from a project a reviewer can open."
+          proofTask: found.proofTask || "A small artifact that demonstrates " + req.skill + ", linked from a project a reviewer can open.",
+          resource: found.resource || null
         });
       }
       gaps.sort((a, b) => rank[b.severity === "critical" ? "core" : b.severity === "major" ? "important" : "nice"] - rank[a.severity === "critical" ? "core" : a.severity === "major" ? "important" : "nice"]);
