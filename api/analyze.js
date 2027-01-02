@@ -19,6 +19,25 @@ function friendly(message) {
   return m;
 }
 
+// A dead link is worse than no link: check the gap resources before the UI shows them.
+// A network failure is not proof the page is gone, so it keeps the link.
+async function aliveLinks(urls) {
+  const unique = Array.from(new Set((urls || []).filter(Boolean)));
+  const pairs = await Promise.all(unique.map(async (url) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const res = await fetch(url, { method: "GET", redirect: "follow", signal: controller.signal, headers: { "user-agent": "Trajectory link check" } });
+      return [url, res.status < 400];
+    } catch (e) {
+      return [url, true];
+    } finally {
+      clearTimeout(timer);
+    }
+  }));
+  return new Map(pairs);
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     if (req.body && typeof req.body === "object") return resolve(req.body);
@@ -140,6 +159,8 @@ module.exports = async function handler(req, res) {
         });
       }
       gaps.sort((a, b) => rank[b.severity === "critical" ? "core" : b.severity === "major" ? "important" : "nice"] - rank[a.severity === "critical" ? "core" : a.severity === "major" ? "important" : "nice"]);
+      const linkOk = await aliveLinks(gaps.map((g) => g.resource && g.resource.url));
+      gaps.forEach((g) => { if (g.resource && linkOk.get(g.resource.url) === false) g.resource = null; });
       res.status(200).json({
         stage,
         requirements: base.requirements,
