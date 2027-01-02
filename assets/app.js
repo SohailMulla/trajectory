@@ -148,9 +148,9 @@
       '<div class="field"><label for="profileText">Resume, projects, certificates</label>' +
       '<textarea id="profileText" placeholder="Paste your resume text, then add a line per project: what it does, who uses it, and what you verified.">' + esc(S.intake.profileText) + "</textarea>" +
       '<span class="hint">Text only. Nothing leaves this app except the request to the model.</span></div>' +
-      '<div class="field"><label for="profileFile">Or upload a text file</label>' +
-      '<input id="profileFile" type="file" accept=".txt,.md,.markdown,.json,.csv,.rtf,text/plain" />' +
-      '<span class="hint">Plain text, Markdown, JSON or CSV, up to 200 KB, read straight into the box above. PDF and Word are not read yet, so paste those as text.</span></div>' +
+      '<div class="field"><label for="profileFile">Or upload your resume file</label>' +
+      '<input id="profileFile" type="file" accept=".pdf,.txt,.md,.markdown,.json,.csv,.rtf,text/plain,application/pdf" />' +
+      '<span class="hint">PDF, plain text, Markdown, JSON or CSV. PDF text is extracted in your browser, nothing is uploaded. Scanned PDFs are images and will not extract. Word documents are not read yet, so paste those as text.</span></div>' +
       '<div class="row-2">' +
       '<div class="field"><label for="targetRole">Target role</label><select id="targetRole">' + roleOptions + "</select>" +
       '<input id="customRole" type="text" placeholder="e.g. Platform Engineer" value="' + esc(custom ? S.intake.targetRole : "") + '" style="margin-top:8px' + (custom ? "" : ";display:none") + '" />' + "</div>" +
@@ -767,10 +767,84 @@
       .catch(function () { toast("Could not load the example."); });
   }
 
+  var PDF_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/";
+  var PDF_CDNJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  var PDF_CMAP_URL = PDF_BASE + "cmaps/";
+  var PDF_FONT_URL = PDF_BASE + "standard_fonts/";
+
+  function loadPdfJs(cb) {
+    if (window.pdfjsLib) return cb(null, window.pdfjsLib);
+    function attach(base, onFail) {
+      var s = document.createElement("script");
+      s.src = base + "build/pdf.min.js";
+      s.onload = function () {
+        if (!window.pdfjsLib) return onFail();
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "build/pdf.worker.min.js";
+        cb(null, window.pdfjsLib);
+      };
+      s.onerror = onFail;
+      document.head.appendChild(s);
+    }
+    attach(PDF_BASE, function () {
+      attach(PDF_CDNJS, function () { cb(new Error("load")); });
+    });
+  }
+
+  function extractPdfText(file, cb) {
+    loadPdfJs(function (err, lib) {
+      if (err) return cb(err);
+      var reader = new FileReader();
+      reader.onload = function () {
+        lib.getDocument({ data: new Uint8Array(reader.result), cMapUrl: PDF_CMAP_URL, cMapPacked: true, standardFontDataUrl: PDF_FONT_URL }).promise.then(function (pdf) {
+          var pages = [];
+          var chain = Promise.resolve();
+          for (var p = 1; p <= pdf.numPages; p++) {
+            (function (n) {
+              chain = chain.then(function () {
+                return pdf.getPage(n).then(function (page) {
+                  return page.getTextContent().then(function (content) {
+                    var line = "", lines = [];
+                    content.items.forEach(function (item) {
+                      line += item.str || "";
+                      if (item.hasEOL) { lines.push(line.trim()); line = ""; }
+                      else if (item.str) line += " ";
+                    });
+                    if (line.trim()) lines.push(line.trim());
+                    pages.push(lines.join("\n"));
+                  });
+                });
+              });
+            })(p);
+          }
+          return chain.then(function () {
+            var text = pages.join("\n\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+            cb(null, text, pdf.numPages);
+          });
+        }).catch(function () { cb(new Error("parse")); });
+      };
+      reader.onerror = function () { cb(new Error("read")); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
   document.addEventListener("change", function (event) {
     if (event.target && event.target.id === "profileFile") {
       var file = event.target.files && event.target.files[0];
       if (!file) return;
+      var isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+      if (isPdf) {
+        if (file.size > 5 * 1024 * 1024) { toast("That PDF is over 5 MB. Paste the text instead."); event.target.value = ""; return; }
+        toast("Reading " + file.name + "...");
+        extractPdfText(file, function (err, text, pageCount) {
+          event.target.value = "";
+          if (err) { toast("That PDF could not be read. Paste the text instead."); return; }
+          if (!text || text.replace(/\s/g, "").length < 80) { toast("That PDF has no selectable text, it is probably a scan. Paste the text instead."); return; }
+          var box = document.getElementById("profileText");
+          if (box) { box.value = text; S.intake.profileText = text; save(); }
+          toast("Read " + file.name + " (" + pageCount + (pageCount === 1 ? " page" : " pages") + "): " + text.length.toLocaleString() + " characters.");
+        });
+        return;
+      }
       if (file.size > 200 * 1024) { toast("That file is over 200 KB. Trim it or paste the text instead."); event.target.value = ""; return; }
       var reader = new FileReader();
       reader.onload = function () {
