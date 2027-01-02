@@ -147,7 +147,7 @@
       '<div class="card card-pad">' +
       '<div class="field"><label for="profileText">Resume, projects, certificates</label>' +
       '<textarea id="profileText" placeholder="Paste your resume text, then add a line per project: what it does, who uses it, and what you verified.">' + esc(S.intake.profileText) + "</textarea>" +
-      '<span class="hint">Text only. Nothing leaves this app except the request to the model.</span></div>' +
+      '<span class="hint">Text or a PDF. Nothing leaves this app except the request to the model.</span></div>' +
       '<div class="field"><label for="profileFile">Or upload your resume file</label>' +
       '<input id="profileFile" type="file" accept=".pdf,.txt,.md,.markdown,.json,.csv,.rtf,text/plain,application/pdf" />' +
       '<span class="hint">PDF, plain text, Markdown, JSON or CSV. PDF text is extracted in your browser, nothing is uploaded. Scanned PDFs are images and will not extract. Word documents are not read yet, so paste those as text.</span></div>' +
